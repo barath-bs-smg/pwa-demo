@@ -27,7 +27,7 @@
 
 ## 5. Stage 5 — Browser Platform & Hardware APIs
 
-- [ ] 5.1 Integrate **App Badging API** (`navigator.setAppBadge` / `clearAppBadge`) tied to `IndexedDB` outbox count in both `app.js` and `sw.js`
-- [ ] 5.2 Integrate **Storage Manager API** (`navigator.storage.estimate()` + `navigator.storage.persist()`) in the status bar to display cache/DB usage and durable storage status
-- [ ] 5.3 Integrate **Geolocation API** (`Stamp Ship GPS` button on inspection form) to attach latitude/longitude coordinates to inspections (testable via laptop location or Chrome DevTools `Sensors`)
-- [ ] 5.4 Verify all Stage 5 APIs and complete end-to-end maritime PWA walkthrough
+- [x] 5.1 Integrate **App Badging API** (`navigator.setAppBadge` / `clearAppBadge`) tied to `IndexedDB` outbox count in both `app.js` and `sw.js`
+- [x] 5.2 Integrate **Storage Manager API** (`navigator.storage.estimate()` + `navigator.storage.persist()`) in the status bar to display cache/DB usage and durable storage status
+- [x] 5.3 Integrate **Geolocation API** (`Stamp Ship GPS` button on inspection form) to attach latitude/longitude coordinates to inspections (testable via laptop location or Chrome DevTools `Sensors`)
+- [x] 5.4 Verify all Stage 5 APIs and complete end-to-end maritime PWA walkthrough

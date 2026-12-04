@@ -19,6 +19,7 @@ const state = {
   selectedDeviceId: '',
   filterSelectedDeviceOnly: false,
   syncing: false,
+  stampedGps: null,
 };
 
 const els = {
@@ -26,6 +27,7 @@ const els = {
   networkBadge: document.getElementById('network-badge'),
   outboxBadge: document.getElementById('outbox-badge'),
   lastSyncTime: document.getElementById('last-sync-time'),
+  storageBtn: document.getElementById('storage-btn'),
   installBtn: document.getElementById('install-btn'),
   refreshBtn: document.getElementById('refresh-btn'),
   swUpdateBanner: document.getElementById('sw-update-banner'),
@@ -43,6 +45,9 @@ const els = {
   readingInput: document.getElementById('reading-input'),
   conditionSelect: document.getElementById('condition-select'),
   remarksInput: document.getElementById('remarks-input'),
+  gpsBtn: document.getElementById('gps-btn'),
+  gpsReadout: document.getElementById('gps-readout'),
+  gpsClearBtn: document.getElementById('gps-clear-btn'),
   formFeedback: document.getElementById('form-feedback'),
   filterSelectedDevice: document.getElementById('filter-selected-device'),
   inspectionList: document.getElementById('inspection-list'),
@@ -72,10 +77,27 @@ function updateNetworkIndicator() {
   els.networkBadge.className = `pill ${online ? 'pill-online' : 'pill-offline'}`;
 }
 
+function formatCoordinates(gps) {
+  if (!gps || typeof gps.lat !== 'number' || typeof gps.lon !== 'number') return '';
+  const latHem = gps.lat >= 0 ? 'N' : 'S';
+  const lonHem = gps.lon >= 0 ? 'E' : 'W';
+  return `${Math.abs(gps.lat).toFixed(4)}° ${latHem}, ${Math.abs(gps.lon).toFixed(4)}° ${lonHem}`;
+}
+
+function syncAppBadge(outboxCount) {
+  if (!('setAppBadge' in navigator)) return;
+  if (outboxCount > 0) {
+    navigator.setAppBadge(outboxCount).catch(() => {});
+  } else if ('clearAppBadge' in navigator) {
+    navigator.clearAppBadge().catch(() => {});
+  }
+}
+
 function updateOutboxBadge() {
   const count = state.outbox.length;
   els.outboxBadge.hidden = count === 0;
   els.outboxBadge.textContent = `${count} Queued Offline`;
+  syncAppBadge(count);
 }
 
 async function persistLastSyncTime(isoString) {
@@ -234,6 +256,12 @@ function renderInspections() {
         ? `<span class="badge badge-queued">Queued (Offline)</span>`
         : `<span class="badge badge-ok">Synced</span>`;
 
+      const gpsHtml = item.gps
+        ? `<span class="gps-tag" title="Ship coordinates at inspection">GPS: ${formatCoordinates(
+            item.gps
+          )}</span>`
+        : '';
+
       return `
         <article class="inspection-item">
           <div class="inspection-top">
@@ -248,7 +276,7 @@ function renderInspections() {
           </div>
           ${item.remarks ? `<p class="inspection-remarks">${item.remarks}</p>` : ''}
           <div class="inspection-time">
-            Checked: ${formatDateTime(item.inspectedAt)}
+            Checked: ${formatDateTime(item.inspectedAt)} ${gpsHtml}
           </div>
         </article>
       `;
@@ -318,6 +346,7 @@ async function fetchAllData({ forceNetwork = false } = {}) {
   }
 
   renderAll();
+  updateStorageIndicator();
   return { previousDeviceCount, newDeviceCount: state.devices.length };
 }
 
@@ -498,12 +527,13 @@ els.inspectionForm.addEventListener('submit', async (e) => {
     unit: device.unit,
     condition: els.conditionSelect.value,
     remarks: els.remarksInput.value.trim(),
-    gps: null,
+    gps: state.stampedGps ? { ...state.stampedGps } : null,
     inspectedAt: new Date().toISOString(),
   };
 
   els.readingInput.value = '';
   els.remarksInput.value = '';
+  clearStampedGps();
 
   // Offline-first: immediately store in IndexedDB outbox when offline
   if (!navigator.onLine) {
@@ -639,10 +669,95 @@ async function registerServiceWorker() {
   }
 }
 
-// Initialize Stage 1–4
+// Stage 5: Platform & Hardware APIs (Storage Manager + Geolocation + App Badging)
+function formatBytes(bytes) {
+  if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+async function updateStorageIndicator() {
+  if (!navigator.storage || !navigator.storage.estimate) {
+    els.storageBtn.hidden = true;
+    return;
+  }
+  try {
+    const [{ usage = 0 }, persisted] = await Promise.all([
+      navigator.storage.estimate(),
+      navigator.storage.persisted ? navigator.storage.persisted() : Promise.resolve(false),
+    ]);
+    const modeLabel = persisted ? 'Persistent' : 'Best-Effort';
+    els.storageBtn.textContent = `Storage: ${formatBytes(usage)} (${modeLabel})`;
+  } catch (err) {
+    // Ignore storage estimate failure
+  }
+}
+
+els.storageBtn.addEventListener('click', async () => {
+  if (!navigator.storage || !navigator.storage.persist) return;
+  const granted = await navigator.storage.persist();
+  await updateStorageIndicator();
+  showFeedback(
+    granted
+      ? 'Persistent Storage granted — browser will protect CacheStorage & IndexedDB from auto-eviction.'
+      : 'Storage remains Best-Effort (Chrome grants persistence automatically once the PWA is installed or frequently used).'
+  );
+});
+
+function renderStampedGps() {
+  if (!state.stampedGps) {
+    els.gpsReadout.textContent = 'No GPS stamped';
+    els.gpsReadout.className = 'gps-readout';
+    els.gpsClearBtn.hidden = true;
+    return;
+  }
+  els.gpsReadout.textContent = formatCoordinates(state.stampedGps);
+  els.gpsReadout.className = 'gps-readout active';
+  els.gpsClearBtn.hidden = false;
+}
+
+function clearStampedGps() {
+  state.stampedGps = null;
+  renderStampedGps();
+}
+
+els.gpsClearBtn.addEventListener('click', clearStampedGps);
+
+els.gpsBtn.addEventListener('click', () => {
+  if (!('geolocation' in navigator)) {
+    showFeedback('Geolocation API is not supported in this browser.', true);
+    return;
+  }
+  els.gpsBtn.disabled = true;
+  els.gpsReadout.textContent = 'Acquiring ship GPS...';
+
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      els.gpsBtn.disabled = false;
+      state.stampedGps = {
+        lat: Number(pos.coords.latitude.toFixed(5)),
+        lon: Number(pos.coords.longitude.toFixed(5)),
+      };
+      renderStampedGps();
+      showFeedback(`Stamped ship coordinates: ${formatCoordinates(state.stampedGps)}`);
+    },
+    (err) => {
+      els.gpsBtn.disabled = false;
+      renderStampedGps();
+      showFeedback(
+        `GPS unavailable (${err.message}). Tip: spoof ocean coordinates in DevTools -> More tools -> Sensors!`,
+        true
+      );
+    },
+    { enableHighAccuracy: true, timeout: 8000, maximumAge: 60_000 }
+  );
+});
+
+// Initialize Stage 1–5
 updateNetworkIndicator();
 updateStandaloneBadge();
 loadPersistedLastSyncTime();
+updateStorageIndicator();
 registerServiceWorker();
 refreshOutboxState().then(() => {
   fetchAllData()

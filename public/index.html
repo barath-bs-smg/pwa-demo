@@ -29,6 +29,14 @@
         <span class="meta-item">
           Last Sync: <strong id="last-sync-time">Never</strong>
         </span>
+        <button
+          id="storage-btn"
+          type="button"
+          class="btn btn-ghost"
+          title="Click to request Persistent Storage so offline logs are protected from eviction"
+        >
+          Storage: —
+        </button>
         <button id="install-btn" type="button" class="btn btn-install" hidden>
           Install App
         </button>
@@ -121,6 +129,16 @@
                   type="text"
                   placeholder="e.g. Deck round check, compressor steady"
                 />
+              </div>
+
+              <div class="gps-row">
+                <button id="gps-btn" type="button" class="btn btn-secondary">
+                  Stamp Ship GPS
+                </button>
+                <span id="gps-readout" class="gps-readout">No GPS stamped</span>
+                <button id="gps-clear-btn" type="button" class="btn-link" hidden>
+                  Clear
+                </button>
               </div>
 
               <button id="submit-btn" type="submit" class="btn btn-primary">

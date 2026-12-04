@@ -420,6 +420,56 @@ input[type='text'] {
   background: #34d399;
 }
 
+.btn-secondary {
+  background: var(--slate-100);
+  color: var(--navy-900);
+  border: 1px solid var(--slate-200);
+  padding: 0.38rem 0.7rem;
+  font-size: 0.8rem;
+}
+
+.btn-secondary:hover {
+  background: var(--slate-200);
+}
+
+.gps-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.gps-readout {
+  font-size: 0.8rem;
+  color: var(--slate-600);
+}
+
+.gps-readout.active {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.btn-link {
+  background: none;
+  border: none;
+  color: var(--slate-600);
+  text-decoration: underline;
+  font-size: 0.78rem;
+  cursor: pointer;
+  padding: 0;
+}
+
+.gps-tag {
+  display: inline-block;
+  margin-left: 0.4rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.73rem;
+  color: var(--navy-800);
+  background: var(--slate-100);
+  padding: 0.08rem 0.4rem;
+  border-radius: 4px;
+}
+
 .form-feedback {
   margin: 0;
   font-size: 0.82rem;

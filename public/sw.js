@@ -11,10 +11,11 @@ importScripts('/db.js');
 const {
   getAllOutboxInspections,
   deleteOutboxInspections,
+  getOutboxCount,
   setMeta,
 } = self.FleetDeckDB;
 
-const SW_VERSION = 'v2';
+const SW_VERSION = 'v3';
 const SHELL_CACHE = `fleetdeck-shell-${SW_VERSION}`;
 const API_CACHE = `fleetdeck-api-${SW_VERSION}`;
 const SYNC_TAG = 'sync-inspections';
@@ -129,6 +130,17 @@ async function performBidirectionalSync(triggerSource = 'sync') {
     );
 
     await setMeta('lastSyncTime', latestServerTime);
+
+    // Stage 5: Update/clear OS Dock/Taskbar App Badge directly from Service Worker!
+    if (self.navigator && 'setAppBadge' in self.navigator) {
+      const remaining = await getOutboxCount().catch(() => 0);
+      if (remaining > 0) {
+        await self.navigator.setAppBadge(remaining).catch(() => {});
+      } else if ('clearAppBadge' in self.navigator) {
+        await self.navigator.clearAppBadge().catch(() => {});
+      }
+    }
+
     console.log(
       `[SW ${SW_VERSION}] Bidirectional sync complete (pushed ${pushedCount}, refreshed devices & inspections).`
     );
