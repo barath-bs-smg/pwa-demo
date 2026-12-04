@@ -16,6 +16,8 @@ const els = {
   lastSyncTime: document.getElementById('last-sync-time'),
   installBtn: document.getElementById('install-btn'),
   refreshBtn: document.getElementById('refresh-btn'),
+  swUpdateBanner: document.getElementById('sw-update-banner'),
+  swReloadBtn: document.getElementById('sw-reload-btn'),
   imoSelect: document.getElementById('imo-select'),
   vesselMeta: document.getElementById('vessel-meta'),
   deviceCountBadge: document.getElementById('device-count-badge'),
@@ -230,16 +232,18 @@ function renderAll() {
   renderReferenceCodes();
 }
 
-async function fetchAllData() {
+async function fetchAllData({ forceNetwork = false } = {}) {
+  const reqInit = forceNetwork ? { headers: { 'X-Force-Network': '1' } } : {};
+
   const [vesselsRes, devicesRes, inspectionsRes, codesRes] = await Promise.all([
-    fetch('/api/vessels'),
-    fetch('/api/devices'),
-    fetch('/api/inspections'),
+    fetch('/api/vessels', reqInit),
+    fetch('/api/devices', reqInit),
+    fetch('/api/inspections', reqInit),
     fetch('/api/reference-codes'),
   ]);
 
   if (!vesselsRes.ok || !devicesRes.ok || !inspectionsRes.ok || !codesRes.ok) {
-    throw new Error('Failed to load vessel data from server');
+    throw new Error('Failed to load vessel data');
   }
 
   const [vesselsData, devicesData, inspectionsData, codesData] = await Promise.all([
@@ -254,8 +258,9 @@ async function fetchAllData() {
   state.inspections = inspectionsData.inspections;
   state.referenceCodes = codesData.codes;
 
+  // Only update Last Sync Time when actually online (when offline, preserve the last online sync timestamp)
   if (navigator.onLine) {
-    setLastSyncTime(devicesData.serverTime || new Date().toISOString());
+    setLastSyncTime(inspectionsData.serverTime || devicesData.serverTime || new Date().toISOString());
   }
 
   renderAll();
@@ -301,12 +306,17 @@ els.filterSelectedDevice.addEventListener('change', (e) => {
 });
 
 els.refreshBtn.addEventListener('click', async () => {
-  try {
-    showFeedback('Refreshing vessel & device catalog...');
+  if (!navigator.onLine) {
     await fetchAllData();
+    showFeedback('Offline mode — displaying cached vessel & device catalog from Last Sync.');
+    return;
+  }
+  try {
+    showFeedback('Syncing vessel & device catalog with server...');
+    await fetchAllData({ forceNetwork: true });
     showFeedback('Synced latest devices and inspections.');
   } catch (err) {
-    showFeedback(`Sync failed (Stage 1 has no offline cache yet): ${err.message}`, true);
+    showFeedback(`Sync failed: ${err.message}`, true);
   }
 });
 
@@ -411,14 +421,67 @@ function applyManifestShortcutParams() {
   }
 }
 
-// Initialize Stage 1 + Stage 2
+// Stage 3: Service Worker Registration & Controlled Version Updates
+let waitingWorker = null;
+
+function promptServiceWorkerUpdate(worker) {
+  waitingWorker = worker;
+  els.swUpdateBanner.hidden = false;
+}
+
+els.swReloadBtn.addEventListener('click', () => {
+  if (!waitingWorker) return;
+  waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+});
+
+async function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let refreshing = false;
+
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) {
+      // First-time SW activation via clients.claim(): warm API_CACHE through the newly active SW!
+      fetchAllData().catch(() => {});
+      return;
+    }
+    if (refreshing) return;
+    refreshing = true;
+    window.location.reload();
+  });
+
+  try {
+    const registration = await navigator.serviceWorker.register('/sw.js');
+
+    if (registration.waiting) {
+      promptServiceWorkerUpdate(registration.waiting);
+    }
+
+    registration.addEventListener('updatefound', () => {
+      const newWorker = registration.installing;
+      if (!newWorker) return;
+
+      newWorker.addEventListener('statechange', () => {
+        if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+          promptServiceWorkerUpdate(newWorker);
+        }
+      });
+    });
+  } catch (err) {
+    console.error('Service Worker registration failed:', err);
+  }
+}
+
+// Initialize Stage 1 + Stage 2 + Stage 3
 updateNetworkIndicator();
 updateStandaloneBadge();
 loadPersistedLastSyncTime();
+registerServiceWorker();
 fetchAllData()
   .then(() => {
     applyManifestShortcutParams();
   })
   .catch((err) => {
-    showFeedback(`Unable to reach server: ${err.message}`, true);
+    showFeedback(`Unable to load data: ${err.message}`, true);
   });

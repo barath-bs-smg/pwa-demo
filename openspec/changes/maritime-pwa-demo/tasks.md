@@ -13,10 +13,10 @@
 
 ## 3. Stage 3 — Service Worker Lifecycle & Multi-Strategy Caching
 
-- [ ] 3.1 Implement `public/sw.js` with `install` (App Shell pre-caching), `activate` (old version cache cleanup + `clients.claim()`), and message handler for controlled `skipWaiting()` updates
-- [ ] 3.2 Implement 3 explicit fetch caching strategies in `public/sw.js`: **Cache-First** (App Shell + `/api/reference-codes`), **Stale-While-Revalidate** (`/api/vessels`, `/api/devices`), and **Network-First** (`/api/inspections`)
-- [ ] 3.3 Register `sw.js` in `public/app.js` and add the non-intrusive *"New app version available — Reload"* banner on Service Worker updates
-- [ ] 3.4 Verify Stage 3 offline reload, IMO switching while offline, and cache inspection in DevTools (`Application -> Service Workers & Cache Storage`)
+- [x] 3.1 Implement `public/sw.js` with `install` (App Shell pre-caching), `activate` (old version cache cleanup + `clients.claim()`), and message handler for controlled `skipWaiting()` updates
+- [x] 3.2 Implement 3 explicit fetch caching strategies in `public/sw.js`: **Cache-First** (App Shell + `/api/reference-codes`), **Stale-While-Revalidate** (`/api/vessels`, `/api/devices`), and **Network-First** (`/api/inspections`)
+- [x] 3.3 Register `sw.js` in `public/app.js` and add the non-intrusive *"New app version available — Reload"* banner on Service Worker updates
+- [x] 3.4 Verify Stage 3 offline reload, IMO switching while offline, and cache inspection in DevTools (`Application -> Service Workers & Cache Storage`)
 
 ## 4. Stage 4 — IndexedDB Outbox, Background Sync & Device List Pull
 
