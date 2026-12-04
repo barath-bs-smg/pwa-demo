@@ -1,0 +1,9 @@
+{
+  "name": "maritime-pwa-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Maritime IMO Reefer & Machinery Inspection PWA learning demo",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

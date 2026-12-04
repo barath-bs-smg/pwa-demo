@@ -1,0 +1,67 @@
+{
+  "id": "/",
+  "name": "FleetDeck Check — Maritime Vessel Inspection",
+  "short_name": "FleetDeck",
+  "description": "Offline-capable maritime IMO vessel reefer and machinery inspection log.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b2545",
+  "theme_color": "#0b2545",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Log Urgent Alarm",
+      "short_name": "Log Alarm",
+      "description": "Open inspection form pre-set to Alarm condition",
+      "url": "/?shortcut=alarm",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Inspect MV Nordic Star",
+      "short_name": "Nordic Star",
+      "description": "Jump directly to IMO 9708851 device checklist",
+      "url": "/?imo=IMO%209708851",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

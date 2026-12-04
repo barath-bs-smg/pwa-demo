@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#0b2545" />
+  <rect x="56" y="56" width="400" height="400" rx="64" fill="#13315c" stroke="#34d399" stroke-width="10" />
+  <!-- Anchor & Reefer Snowflake motif -->
+  <circle cx="256" cy="150" r="32" fill="none" stroke="#6ee7b7" stroke-width="20" />
+  <line x1="256" y1="182" x2="256" y2="386" stroke="#ffffff" stroke-width="24" stroke-linecap="round" />
+  <line x1="186" y1="236" x2="326" y2="236" stroke="#ffffff" stroke-width="22" stroke-linecap="round" />
+  <path d="M148 310 C148 378 204 404 256 404 C308 404 364 378 364 310" fill="none" stroke="#6ee7b7" stroke-width="24" stroke-linecap="round" />
+  <polygon points="148,292 122,330 174,330" fill="#6ee7b7" />
+  <polygon points="364,292 338,330 390,330" fill="#6ee7b7" />
+</svg>

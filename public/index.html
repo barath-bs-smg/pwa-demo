@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b2545" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>FleetDeck Check — Maritime Vessel Inspection</title>
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">⚓</span>
+        <div>
+          <h1>FleetDeck Check</h1>
+          <p class="subtitle">IMO Reefer &amp; Machinery Deck Log</p>
+        </div>
+      </div>
+
+      <div class="status-cluster">
+        <span id="installed-badge" class="pill pill-installed" hidden>Standalone App</span>
+        <span id="network-badge" class="pill pill-online" role="status">Online</span>
+        <span class="meta-item">
+          Last Sync: <strong id="last-sync-time">Never</strong>
+        </span>
+        <button id="install-btn" type="button" class="btn btn-install" hidden>
+          Install App
+        </button>
+        <button id="refresh-btn" type="button" class="btn btn-ghost" title="Pull latest vessel devices and inspections">
+          Sync / Refresh
+        </button>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="vessel-bar card" aria-label="Vessel Selection">
+        <div class="vessel-select-group">
+          <label for="imo-select">Active Vessel (IMO)</label>
+          <select id="imo-select"></select>
+        </div>
+        <div id="vessel-meta" class="vessel-summary"></div>
+      </section>
+
+      <div class="workspace-grid">
+        <!-- Left Column: Devices to Check + Reference Codes -->
+        <section class="panel">
+          <div class="card">
+            <div class="section-header">
+              <h2>Devices to Check</h2>
+              <span id="device-count-badge" class="badge">0 devices</span>
+            </div>
+            <p class="hint">
+              Select any reefer container or machinery unit below to log a new inspection. Devices can be inspected multiple times.
+            </p>
+            <div id="device-list" class="device-list"></div>
+          </div>
+
+          <details class="card reference-drawer">
+            <summary>Fault &amp; Alarm Code Quick Reference</summary>
+            <div id="reference-list" class="reference-list"></div>
+          </details>
+        </section>
+
+        <!-- Right Column: Repeatable Inspection Form + Inspection History -->
+        <section class="panel">
+          <div class="card">
+            <div class="section-header">
+              <h2>Log Inspection</h2>
+              <span id="selected-device-pill" class="badge badge-accent">Select a device</span>
+            </div>
+
+            <form id="inspection-form" class="inspection-form">
+              <div class="form-row">
+                <label for="device-select">Device</label>
+                <select id="device-select" required></select>
+              </div>
+
+              <div id="target-hint" class="target-banner">
+                Target spec: —
+              </div>
+
+              <div class="form-row-split">
+                <div class="form-row">
+                  <label for="reading-input">Measured Reading (<span id="reading-unit">°C</span>)</label>
+                  <input
+                    id="reading-input"
+                    type="number"
+                    step="0.1"
+                    required
+                    placeholder="e.g. -19.8"
+                  />
+                </div>
+
+                <div class="form-row">
+                  <label for="condition-select">Condition</label>
+                  <select id="condition-select" required>
+                    <option value="OK">OK — Within Spec</option>
+                    <option value="Warning">Warning — Drift / Check</option>
+                    <option value="Alarm">Alarm — Action Required</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <label for="remarks-input">Remarks / Observations</label>
+                <input
+                  id="remarks-input"
+                  type="text"
+                  placeholder="e.g. Deck round check, compressor steady"
+                />
+              </div>
+
+              <button id="submit-btn" type="submit" class="btn btn-primary">
+                Save Inspection
+              </button>
+              <p id="form-feedback" class="form-feedback" aria-live="polite"></p>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="section-header">
+              <h2>Inspection History</h2>
+              <label class="filter-toggle">
+                <input id="filter-selected-device" type="checkbox" />
+                Selected device only
+              </label>
+            </div>
+            <div id="inspection-list" class="inspection-list"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

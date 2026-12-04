@@ -1,0 +1,211 @@
+{
+  "vessels": [
+    {
+      "imo": "IMO 9839179",
+      "name": "MV Pacific Reefer",
+      "flag": "SG",
+      "voyage": "VOY-204E"
+    },
+    {
+      "imo": "IMO 9708851",
+      "name": "MV Nordic Star",
+      "flag": "NO",
+      "voyage": "VOY-118N"
+    },
+    {
+      "imo": "IMO 9912044",
+      "name": "MV Horizon Bay",
+      "flag": "PA",
+      "voyage": "VOY-089W"
+    }
+  ],
+  "devices": [
+    {
+      "id": "DEV-R101",
+      "imo": "IMO 9839179",
+      "code": "MAEU-482910",
+      "name": "Frozen Sashimi Tuna (Bay 04)",
+      "category": "Reefer",
+      "location": "Deck Fwd Bay 04",
+      "target": -20,
+      "tolerance": 2,
+      "unit": "°C"
+    },
+    {
+      "id": "DEV-R102",
+      "imo": "IMO 9839179",
+      "code": "MSCU-901244",
+      "name": "Pharma Cold Chain (Bay 08)",
+      "category": "Reefer",
+      "location": "Deck Mid Bay 08",
+      "target": -25,
+      "tolerance": 1.5,
+      "unit": "°C"
+    },
+    {
+      "id": "DEV-M103",
+      "imo": "IMO 9839179",
+      "code": "AUX-GEN-01",
+      "name": "Starboard Aux Generator #1",
+      "category": "Machinery",
+      "location": "Engine Room L2",
+      "target": 60,
+      "tolerance": 1.5,
+      "unit": "Hz"
+    },
+    {
+      "id": "DEV-M104",
+      "imo": "IMO 9839179",
+      "code": "BILGE-PMP-02",
+      "name": "Engine Room Bilge Pump",
+      "category": "Machinery",
+      "location": "Engine Room Bilge Well",
+      "target": 4.5,
+      "tolerance": 0.8,
+      "unit": "bar"
+    },
+    {
+      "id": "DEV-R201",
+      "imo": "IMO 9708851",
+      "code": "HLXU-331098",
+      "name": "Chilled Atlantic Salmon (Bay 02)",
+      "category": "Reefer",
+      "location": "Main Deck Bay 02",
+      "target": -2,
+      "tolerance": 1,
+      "unit": "°C"
+    },
+    {
+      "id": "DEV-M202",
+      "imo": "IMO 9708851",
+      "code": "ME-LO-PMP-01",
+      "name": "Main Engine Lube Oil Pump",
+      "category": "Machinery",
+      "location": "Engine Room Lower",
+      "target": 5.2,
+      "tolerance": 0.6,
+      "unit": "bar"
+    },
+    {
+      "id": "DEV-M203",
+      "imo": "IMO 9708851",
+      "code": "BOW-THR-01",
+      "name": "Forward Bow Thruster Motor",
+      "category": "Machinery",
+      "location": "Bosun Store Fwd",
+      "target": 62,
+      "tolerance": 8,
+      "unit": "°C"
+    },
+    {
+      "id": "DEV-R301",
+      "imo": "IMO 9912044",
+      "code": "CMAU-774512",
+      "name": "Tropical Banana Cargo (Bay 11)",
+      "category": "Reefer",
+      "location": "Aft Deck Bay 11",
+      "target": 13,
+      "tolerance": 1.5,
+      "unit": "°C"
+    },
+    {
+      "id": "DEV-M302",
+      "imo": "IMO 9912044",
+      "code": "SW-COOL-01",
+      "name": "Main Sea Water Cooling Pump",
+      "category": "Machinery",
+      "location": "Engine Room Port",
+      "target": 3.8,
+      "tolerance": 0.5,
+      "unit": "bar"
+    }
+  ],
+  "inspections": [
+    {
+      "id": "INSP-1001",
+      "clientId": "seed-1001",
+      "imo": "IMO 9839179",
+      "deviceId": "DEV-R101",
+      "deviceCode": "MAEU-482910",
+      "deviceName": "Frozen Sashimi Tuna (Bay 04)",
+      "category": "Reefer",
+      "reading": -19.8,
+      "unit": "°C",
+      "condition": "OK",
+      "remarks": "Morning deck round — compressor cycling normally.",
+      "gps": null,
+      "inspectedAt": "2026-12-04T02:30:00.000Z",
+      "syncedAt": "2026-12-04T02:30:02.000Z"
+    },
+    {
+      "id": "INSP-1002",
+      "clientId": "seed-1002",
+      "imo": "IMO 9839179",
+      "deviceId": "DEV-M103",
+      "deviceCode": "AUX-GEN-01",
+      "deviceName": "Starboard Aux Generator #1",
+      "category": "Machinery",
+      "reading": 60.2,
+      "unit": "Hz",
+      "condition": "OK",
+      "remarks": "Load steady at 68%, governor stable.",
+      "gps": null,
+      "inspectedAt": "2026-12-04T03:15:00.000Z",
+      "syncedAt": "2026-12-04T03:15:01.000Z"
+    },
+    {
+      "id": "INSP-6E873E8E",
+      "clientId": "1a9d49ed-6b3d-4ed3-87f7-637e5ca65a15",
+      "imo": "IMO 9839179",
+      "deviceId": "DEV-R101",
+      "deviceCode": "MAEU-482910",
+      "deviceName": "Frozen Sashimi Tuna (Bay 04)",
+      "category": "Reefer",
+      "reading": 1010,
+      "unit": "°C",
+      "condition": "Alarm",
+      "remarks": "",
+      "gps": null,
+      "inspectedAt": "2026-12-04T11:30:52.967Z",
+      "syncedAt": "2026-12-04T11:30:52.968Z"
+    }
+  ],
+  "referenceCodes": [
+    {
+      "code": "E01",
+      "category": "Reefer",
+      "title": "Compressor High Pressure Cutout",
+      "action": "Check condenser airflow / sea-water cooling valve."
+    },
+    {
+      "code": "E07",
+      "category": "Reefer",
+      "title": "Supply Air Temp Deviation (>2°C)",
+      "action": "Verify door gasket seal and defrost cycle state."
+    },
+    {
+      "code": "E14",
+      "category": "Reefer",
+      "title": "Phase Loss / Power Supply Interrupt",
+      "action": "Inspect 440V reefer socket breaker on bay rack."
+    },
+    {
+      "code": "M04",
+      "category": "Machinery",
+      "title": "Pump Discharge Low Pressure",
+      "action": "Check suction strainer differential pressure and prime."
+    },
+    {
+      "code": "M11",
+      "category": "Machinery",
+      "title": "Aux Generator Frequency Drift",
+      "action": "Check governor droop setting and fuel rack linkage."
+    },
+    {
+      "code": "M19",
+      "category": "Machinery",
+      "title": "Bearing / Winding High Temperature",
+      "action": "Verify lube oil level and ventilation damper position."
+    }
+  ]
+}

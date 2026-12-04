@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# OS & Editor files
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Logs & runtime temp files
+*.log
+npm-debug.log*
+data/*.tmp
+
+# Local TLS / mkcert certificates
+certs/
+*.pem
+*.key
+
+# Environment overrides
+.env
+.env.*
