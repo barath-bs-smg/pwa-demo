@@ -1,25 +1,45 @@
 /**
- * Stage 3: Hand-Written Service Worker
+ * Stage 3 + Stage 4: Hand-Written ES Module Service Worker
  *
- * Bump SW_VERSION (e.g. 'v1' -> 'v2') while the app is open in Chrome to test
- * the Service Worker update lifecycle ("New version available -> Reload & Update")
- * and automatic cleanup of old versioned caches on activate!
+ * - Multi-strategy caching (Cache-First, Stale-While-Revalidate, Network-First)
+ * - Background Sync ('sync-inspections'):
+ *     1. Pushes queued offline inspections from IndexedDB 'outbox' -> POST /api/inspections/sync
+ *     2. Pulls fresh /api/vessels, /api/devices, and /api/inspections into API_CACHE
+ *     3. Persists lastSyncTime in IndexedDB 'meta' and notifies UI via BroadcastChannel
  */
-const SW_VERSION = 'v1';
+importScripts('/db.js');
+const {
+  getAllOutboxInspections,
+  deleteOutboxInspections,
+  setMeta,
+} = self.FleetDeckDB;
+
+const SW_VERSION = 'v2';
 const SHELL_CACHE = `fleetdeck-shell-${SW_VERSION}`;
 const API_CACHE = `fleetdeck-api-${SW_VERSION}`;
+const SYNC_TAG = 'sync-inspections';
+const SYNC_CHANNEL_NAME = 'fleetdeck-sync';
 
 const APP_SHELL_ASSETS = [
   '/',
   '/index.html',
   '/styles.css',
   '/app.js',
+  '/db.js',
   '/manifest.json',
   '/icons/icon.svg',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/icon-maskable-512.png',
 ];
+
+function broadcastSyncEvent(payload) {
+  if ('BroadcastChannel' in self) {
+    const channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+    channel.postMessage(payload);
+    channel.close();
+  }
+}
 
 // 1. INSTALL — Pre-cache the static App Shell
 self.addEventListener('install', (event) => {
@@ -51,11 +71,105 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Allow the UI banner ("Reload & Update") to promote a waiting Service Worker
+// Deduplicated bidirectional sync mutex so 'sync' event + 'online' fallback never double-run
+let activeSyncPromise = null;
+
+async function performBidirectionalSync(triggerSource = 'sync') {
+  if (activeSyncPromise) {
+    return activeSyncPromise;
+  }
+
+  activeSyncPromise = (async () => {
+    console.log(`[SW ${SW_VERSION}] Starting bidirectional sync (source: ${triggerSource})...`);
+    broadcastSyncEvent({ type: 'SYNC_STARTED', source: triggerSource });
+
+    let pushedCount = 0;
+    let latestServerTime = new Date().toISOString();
+
+    // Step A: PUSH queued offline inspections from IndexedDB outbox -> server
+    const queuedItems = await getAllOutboxInspections();
+    if (queuedItems.length > 0) {
+      console.log(`[SW ${SW_VERSION}] Pushing ${queuedItems.length} queued inspection(s) to /api/inspections/sync...`);
+      const syncRes = await fetch('/api/inspections/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inspections: queuedItems }),
+      });
+
+      if (!syncRes.ok) {
+        throw new Error(`Batch sync failed with HTTP ${syncRes.status}`);
+      }
+
+      const syncData = await syncRes.json();
+      pushedCount = queuedItems.length;
+      latestServerTime = syncData.serverTime || latestServerTime;
+
+      await deleteOutboxInspections(queuedItems.map((i) => i.clientId));
+      console.log(`[SW ${SW_VERSION}] Cleared ${pushedCount} synced item(s) from IndexedDB outbox.`);
+    }
+
+    // Step B: PULL fresh vessel list, device catalog (picks up newly added devices!), and inspections into API_CACHE
+    const apiCache = await caches.open(API_CACHE);
+    const endpointsToRefresh = ['/api/vessels', '/api/devices', '/api/inspections'];
+
+    await Promise.all(
+      endpointsToRefresh.map(async (endpoint) => {
+        const freshRes = await fetch(endpoint, { cache: 'no-store' });
+        if (!freshRes.ok) {
+          throw new Error(`Failed to refresh ${endpoint}`);
+        }
+        const cloneForJson = freshRes.clone();
+        const data = await cloneForJson.json();
+        if (data.serverTime) {
+          latestServerTime = data.serverTime;
+        }
+        const cacheKey = `${self.location.origin}${endpoint}`;
+        await apiCache.put(cacheKey, freshRes);
+      })
+    );
+
+    await setMeta('lastSyncTime', latestServerTime);
+    console.log(
+      `[SW ${SW_VERSION}] Bidirectional sync complete (pushed ${pushedCount}, refreshed devices & inspections).`
+    );
+
+    broadcastSyncEvent({
+      type: 'SYNC_COMPLETED',
+      pushedCount,
+      lastSyncTime: latestServerTime,
+    });
+  })()
+    .catch((err) => {
+      console.warn(`[SW ${SW_VERSION}] Sync deferred (still offline or server unreachable):`, err.message);
+      broadcastSyncEvent({ type: 'SYNC_FAILED', error: err.message });
+      throw err;
+    })
+    .finally(() => {
+      activeSyncPromise = null;
+    });
+
+  return activeSyncPromise;
+}
+
+// 4. BACKGROUND SYNC — Triggered automatically by the browser when connectivity returns
+self.addEventListener('sync', (event) => {
+  if (event.tag === SYNC_TAG) {
+    event.waitUntil(performBidirectionalSync('BackgroundSync'));
+  }
+});
+
+// Message listener: controlled SKIP_WAITING updates + reconnect sync trigger fallback
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
+  if (!event.data) return;
+
+  if (event.data.type === 'SKIP_WAITING') {
     console.log(`[SW ${SW_VERSION}] Received SKIP_WAITING — activating new worker`);
     self.skipWaiting();
+    return;
+  }
+
+  if (event.data.type === 'RUN_RECONNECT_SYNC') {
+    event.waitUntil(performBidirectionalSync('OnlineEvent').catch(() => {}));
   }
 });
 
@@ -66,7 +180,6 @@ function normalizedCacheKey(request) {
 
 /**
  * Strategy 1: Cache-First (falling back to Network)
- * Ideal for immutable/rarely-changing assets: App Shell & Fault Reference Codes.
  */
 async function cacheFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
@@ -87,22 +200,20 @@ async function cacheFirst(request, cacheName) {
 
 /**
  * Strategy 2: Stale-While-Revalidate
- * Ideal for IMO Vessel & Device catalogs: responds immediately from cache for instant
- * offline/online rendering, while refreshing the cache in the background.
- * Supports X-Force-Network: 1 when user explicitly clicks "Sync / Refresh".
  */
 async function staleWhileRevalidate(request, cacheName, event) {
   const cache = await caches.open(cacheName);
   const key = normalizedCacheKey(request);
   const forceNetwork = request.headers.get('X-Force-Network') === '1';
 
-  const networkFetchPromise = fetch(request)
-    .then(async (networkResponse) => {
+  const networkFetchPromise = fetch(request, { cache: 'no-store' }).then(
+    async (networkResponse) => {
       if (networkResponse.ok) {
         await cache.put(key, networkResponse.clone());
       }
       return networkResponse;
-    });
+    }
+  );
 
   if (forceNetwork) {
     try {
@@ -117,7 +228,9 @@ async function staleWhileRevalidate(request, cacheName, event) {
 
   const cached = await cache.match(key);
   if (cached) {
-    console.log(`[SW ${SW_VERSION}] SWR Cache HIT (revalidating in background): ${new URL(request.url).pathname}`);
+    console.log(
+      `[SW ${SW_VERSION}] SWR Cache HIT (revalidating in background): ${new URL(request.url).pathname}`
+    );
     event.waitUntil(networkFetchPromise.catch(() => {}));
     return cached;
   }
@@ -128,22 +241,22 @@ async function staleWhileRevalidate(request, cacheName, event) {
 
 /**
  * Strategy 3: Network-First (falling back to Cache)
- * Ideal for live Inspection History: always shows fresh server records when online,
- * and seamlessly falls back to the last cached snapshot when offline.
  */
 async function networkFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
   const key = normalizedCacheKey(request);
 
   try {
-    const networkResponse = await fetch(request);
+    const networkResponse = await fetch(request, { cache: 'no-store' });
     if (networkResponse.ok) {
       console.log(`[SW ${SW_VERSION}] Network-First LIVE: ${new URL(request.url).pathname}`);
       await cache.put(key, networkResponse.clone());
     }
     return networkResponse;
   } catch (err) {
-    console.log(`[SW ${SW_VERSION}] Network-First OFFLINE -> Cache Fallback: ${new URL(request.url).pathname}`);
+    console.log(
+      `[SW ${SW_VERSION}] Network-First OFFLINE -> Cache Fallback: ${new URL(request.url).pathname}`
+    );
     const cached = await cache.match(key);
     if (cached) return cached;
     throw err;
@@ -158,14 +271,12 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // HTML Document navigations (including shortcut query params like /?shortcut=alarm)
   if (request.mode === 'navigate') {
     event.respondWith(
       (async () => {
         const cache = await caches.open(SHELL_CACHE);
         const cachedIndex = (await cache.match('/index.html')) || (await cache.match('/'));
         if (cachedIndex) {
-          // Refresh index.html in background if online, return cached shell immediately
           event.waitUntil(
             fetch('/index.html')
               .then((res) => (res.ok ? cache.put('/index.html', res) : undefined))
@@ -179,7 +290,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // API Routes — 3 distinct strategies
   if (url.pathname === '/api/reference-codes') {
     event.respondWith(cacheFirst(request, API_CACHE));
     return;
@@ -195,6 +305,5 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static App Shell assets (CSS, JS, Manifest, Icons) -> Cache-First
   event.respondWith(cacheFirst(request, SHELL_CACHE));
 });

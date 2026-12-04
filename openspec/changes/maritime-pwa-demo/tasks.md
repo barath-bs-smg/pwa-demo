@@ -20,10 +20,10 @@
 
 ## 4. Stage 4 — IndexedDB Outbox, Background Sync & Device List Pull
 
-- [ ] 4.1 Create `public/db.js` (raw `IndexedDB` helper with `outbox` store for offline inspections and `meta` store for persisted `lastSyncTime`)
-- [ ] 4.2 Update `public/app.js` so offline (or failed-network) inspection submissions queue into `IndexedDB`, render immediately with `Queued (Offline)` badges, and register `sync-inspections` with `SyncManager`
-- [ ] 4.3 Implement `sync` event handler in `public/sw.js` (plus `online` event fallback in `app.js`) that pushes queued inspections to `POST /api/inspections/sync`, pulls fresh `/api/devices`, `/api/vessels`, and `/api/inspections` into `API_CACHE`, updates `lastSyncTime`, and notifies clients via `BroadcastChannel`
-- [ ] 4.4 Verify Stage 4 end-to-end: submit multiple inspections offline + add a new device in `data/db.json` → reconnect → verify push of queued inspections + automatic appearance of the new device + updated `Last Sync Time`
+- [x] 4.1 Create `public/db.js` (raw `IndexedDB` helper with `outbox` store for offline inspections and `meta` store for persisted `lastSyncTime`)
+- [x] 4.2 Update `public/app.js` so offline (or failed-network) inspection submissions queue into `IndexedDB`, render immediately with `Queued (Offline)` badges, and register `sync-inspections` with `SyncManager`
+- [x] 4.3 Implement `sync` event handler in `public/sw.js` (plus `online` event fallback in `app.js`) that pushes queued inspections to `POST /api/inspections/sync`, pulls fresh `/api/devices`, `/api/vessels`, and `/api/inspections` into `API_CACHE`, updates `lastSyncTime`, and notifies clients via `BroadcastChannel`
+- [x] 4.4 Verify Stage 4 end-to-end: submit multiple inspections offline + add a new device in `data/db.json` → reconnect → verify push of queued inspections + automatic appearance of the new device + updated `Last Sync Time`
 
 ## 5. Stage 5 — Browser Platform & Hardware APIs
 

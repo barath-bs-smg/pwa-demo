@@ -121,6 +121,20 @@ body {
   background: #38bdf8;
 }
 
+.pill-outbox {
+  background: rgba(165, 180, 252, 0.22);
+  color: #e0e7ff;
+  border: 1px solid rgba(199, 210, 254, 0.5);
+}
+
+.pill-outbox::before {
+  background: #a5b4fc;
+}
+
+.pill[hidden] {
+  display: none;
+}
+
 .container {
   max-width: 1120px;
   margin: 1rem auto 2rem;

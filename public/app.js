@@ -1,18 +1,30 @@
+const {
+  putOutboxInspection,
+  getAllOutboxInspections,
+  getMeta,
+  setMeta,
+} = window.FleetDeckDB;
+
 const LAST_SYNC_STORAGE_KEY = 'fleetdeck:lastSyncTime';
+const SYNC_TAG = 'sync-inspections';
+const SYNC_CHANNEL_NAME = 'fleetdeck-sync';
 
 const state = {
   vessels: [],
   devices: [],
   inspections: [],
+  outbox: [],
   referenceCodes: [],
   selectedImo: '',
   selectedDeviceId: '',
   filterSelectedDeviceOnly: false,
+  syncing: false,
 };
 
 const els = {
   installedBadge: document.getElementById('installed-badge'),
   networkBadge: document.getElementById('network-badge'),
+  outboxBadge: document.getElementById('outbox-badge'),
   lastSyncTime: document.getElementById('last-sync-time'),
   installBtn: document.getElementById('install-btn'),
   refreshBtn: document.getElementById('refresh-btn'),
@@ -50,19 +62,42 @@ function formatDateTime(isoString) {
 }
 
 function updateNetworkIndicator() {
+  if (state.syncing) {
+    els.networkBadge.textContent = 'Syncing...';
+    els.networkBadge.className = 'pill pill-online';
+    return;
+  }
   const online = navigator.onLine;
   els.networkBadge.textContent = online ? 'Online' : 'Offline';
   els.networkBadge.className = `pill ${online ? 'pill-online' : 'pill-offline'}`;
 }
 
-function setLastSyncTime(isoString) {
+function updateOutboxBadge() {
+  const count = state.outbox.length;
+  els.outboxBadge.hidden = count === 0;
+  els.outboxBadge.textContent = `${count} Queued Offline`;
+}
+
+async function persistLastSyncTime(isoString) {
+  if (!isoString) return;
   localStorage.setItem(LAST_SYNC_STORAGE_KEY, isoString);
+  await setMeta('lastSyncTime', isoString).catch(() => {});
   els.lastSyncTime.textContent = formatDateTime(isoString);
 }
 
-function loadPersistedLastSyncTime() {
-  const saved = localStorage.getItem(LAST_SYNC_STORAGE_KEY);
+async function loadPersistedLastSyncTime() {
+  const idbValue = await getMeta('lastSyncTime').catch(() => null);
+  const saved = idbValue || localStorage.getItem(LAST_SYNC_STORAGE_KEY);
   els.lastSyncTime.textContent = formatDateTime(saved);
+}
+
+function getMergedInspections() {
+  const syncedIds = new Set(state.inspections.map((i) => i.clientId));
+  const pendingOutbox = state.outbox
+    .filter((item) => !syncedIds.has(item.clientId))
+    .map((item) => ({ ...item, _queued: true }));
+  const synced = state.inspections.map((item) => ({ ...item, _queued: false }));
+  return [...pendingOutbox, ...synced];
 }
 
 function getDevicesForActiveImo() {
@@ -85,20 +120,21 @@ function renderVesselSelector() {
 
   const vessel = state.vessels.find((v) => v.imo === state.selectedImo);
   const imoDevices = getDevicesForActiveImo();
-  const imoInspections = state.inspections.filter((i) => i.imo === state.selectedImo);
+  const mergedInspections = getMergedInspections().filter((i) => i.imo === state.selectedImo);
 
   els.vesselMeta.innerHTML = vessel
     ? `
       <span>Flag: <strong>${vessel.flag}</strong></span>
       <span>Voyage: <strong>${vessel.voyage}</strong></span>
       <span>Devices: <strong>${imoDevices.length}</strong></span>
-      <span>Logged Checks: <strong>${imoInspections.length}</strong></span>
+      <span>Logged Checks: <strong>${mergedInspections.length}</strong></span>
     `
     : '';
 }
 
 function renderDevices() {
   const imoDevices = getDevicesForActiveImo();
+  const allMerged = getMergedInspections();
   els.deviceCountBadge.textContent = `${imoDevices.length} devices`;
 
   if (!imoDevices.some((d) => d.id === state.selectedDeviceId)) {
@@ -113,19 +149,23 @@ function renderDevices() {
 
   els.deviceList.innerHTML = imoDevices
     .map((device) => {
-      const count = state.inspections.filter((i) => i.deviceId === device.id).length;
+      const deviceChecks = allMerged.filter((i) => i.deviceId === device.id);
+      const queuedForDevice = deviceChecks.filter((i) => i._queued).length;
       const isActive = device.id === state.selectedDeviceId;
       const catClass = device.category === 'Reefer' ? 'badge-reefer' : 'badge-machinery';
       return `
         <button type="button" class="device-card ${isActive ? 'active' : ''}" data-device-id="${device.id}">
           <div class="device-card-top">
             <span class="device-code">${device.code}</span>
-            <span class="badge ${catClass}">${device.category}</span>
+            <div>
+              ${queuedForDevice > 0 ? `<span class="badge badge-queued">${queuedForDevice} queued</span>` : ''}
+              <span class="badge ${catClass}">${device.category}</span>
+            </div>
           </div>
           <div class="device-name">${device.name}</div>
           <div class="device-meta">
             <span>${device.location} · Target: <strong>${device.target} ± ${device.tolerance} ${device.unit}</strong></span>
-            <span>Inspected: <strong>${count}x</strong></span>
+            <span>Inspected: <strong>${deviceChecks.length}x</strong></span>
           </div>
         </button>
       `;
@@ -169,7 +209,7 @@ function evaluateConditionFromReading(device, readingValue) {
 }
 
 function renderInspections() {
-  let items = state.inspections.filter((i) => i.imo === state.selectedImo);
+  let items = getMergedInspections().filter((i) => i.imo === state.selectedImo);
   if (state.filterSelectedDeviceOnly && state.selectedDeviceId) {
     items = items.filter((i) => i.deviceId === state.selectedDeviceId);
   }
@@ -190,6 +230,10 @@ function renderInspections() {
           ? 'badge-warning'
           : 'badge-ok';
 
+      const syncBadge = item._queued
+        ? `<span class="badge badge-queued">Queued (Offline)</span>`
+        : `<span class="badge badge-ok">Synced</span>`;
+
       return `
         <article class="inspection-item">
           <div class="inspection-top">
@@ -199,7 +243,7 @@ function renderInspections() {
             <div>
               <span class="inspection-reading">${item.reading} ${item.unit}</span>
               <span class="badge ${condClass}">${item.condition}</span>
-              <span class="badge badge-ok">Synced</span>
+              ${syncBadge}
             </div>
           </div>
           ${item.remarks ? `<p class="inspection-remarks">${item.remarks}</p>` : ''}
@@ -226,10 +270,16 @@ function renderReferenceCodes() {
 }
 
 function renderAll() {
+  updateOutboxBadge();
   renderVesselSelector();
   renderDevices();
   renderInspections();
   renderReferenceCodes();
+}
+
+async function refreshOutboxState() {
+  state.outbox = await getAllOutboxInspections().catch(() => []);
+  updateOutboxBadge();
 }
 
 async function fetchAllData({ forceNetwork = false } = {}) {
@@ -253,17 +303,22 @@ async function fetchAllData({ forceNetwork = false } = {}) {
     codesRes.json(),
   ]);
 
+  const previousDeviceCount = state.devices.length;
+
   state.vessels = vesselsData.vessels;
   state.devices = devicesData.devices;
   state.inspections = inspectionsData.inspections;
   state.referenceCodes = codesData.codes;
+  await refreshOutboxState();
 
-  // Only update Last Sync Time when actually online (when offline, preserve the last online sync timestamp)
   if (navigator.onLine) {
-    setLastSyncTime(inspectionsData.serverTime || devicesData.serverTime || new Date().toISOString());
+    await persistLastSyncTime(
+      inspectionsData.serverTime || devicesData.serverTime || new Date().toISOString()
+    );
   }
 
   renderAll();
+  return { previousDeviceCount, newDeviceCount: state.devices.length };
 }
 
 function showFeedback(message, isError = false) {
@@ -271,9 +326,112 @@ function showFeedback(message, isError = false) {
   els.formFeedback.className = isError ? 'form-feedback error' : 'form-feedback';
 }
 
-// Event Listeners
-window.addEventListener('online', updateNetworkIndicator);
-window.addEventListener('offline', updateNetworkIndicator);
+/**
+ * Register a Background Sync tag with the Service Worker so queued inspections
+ * push automatically as soon as connectivity returns.
+ */
+async function registerBackgroundSync() {
+  if (!('serviceWorker' in navigator)) return false;
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    if ('sync' in registration) {
+      await registration.sync.register(SYNC_TAG);
+      return true;
+    }
+  } catch (err) {
+    console.warn('Background Sync registration unavailable:', err);
+  }
+  return false;
+}
+
+/**
+ * Ask active Service Worker to run bidirectional sync (push IndexedDB outbox + pull new devices).
+ * Falls back to direct client sync if no controller is active yet.
+ */
+async function triggerReconnectSync() {
+  if (!navigator.onLine) return;
+
+  await registerBackgroundSync();
+
+  if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+    navigator.serviceWorker.controller.postMessage({ type: 'RUN_RECONNECT_SYNC' });
+    return;
+  }
+
+  // Fallback if SW isn't controlling the page yet
+  await fetchAllData({ forceNetwork: true }).catch(() => {});
+}
+
+async function queueInspectionOffline(payload, device) {
+  await putOutboxInspection(payload);
+  await refreshOutboxState();
+  const bgSyncRegistered = await registerBackgroundSync();
+  renderAll();
+
+  showFeedback(
+    bgSyncRegistered
+      ? `Saved ${device.code} to IndexedDB outbox — Background Sync ('${SYNC_TAG}') will push & refresh devices when online!`
+      : `Saved ${device.code} to IndexedDB outbox — will sync automatically when back online.`
+  );
+}
+
+// Listen to Service Worker BroadcastChannel for Background Sync completion
+if ('BroadcastChannel' in window) {
+  const syncChannel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+  syncChannel.addEventListener('message', async (event) => {
+    const msg = event.data;
+    if (!msg) return;
+
+    if (msg.type === 'SYNC_STARTED') {
+      state.syncing = true;
+      updateNetworkIndicator();
+      return;
+    }
+
+    if (msg.type === 'SYNC_COMPLETED') {
+      state.syncing = false;
+      updateNetworkIndicator();
+
+      const prevDeviceIds = new Set(state.devices.map((d) => d.id));
+      // Read freshly updated caches populated by sw.js
+      await fetchAllData();
+      if (msg.lastSyncTime) {
+        await persistLastSyncTime(msg.lastSyncTime);
+      }
+
+      const addedDevices = state.devices.filter((d) => !prevDeviceIds.has(d.id));
+      const parts = [];
+      if (msg.pushedCount > 0) {
+        parts.push(`pushed ${msg.pushedCount} offline inspection(s)`);
+      }
+      if (addedDevices.length > 0) {
+        parts.push(
+          `pulled ${addedDevices.length} new device(s): ${addedDevices.map((d) => d.code).join(', ')}`
+        );
+      } else {
+        parts.push('verified latest device catalog');
+      }
+      showFeedback(`Background Sync complete — ${parts.join(' & ')}.`);
+      return;
+    }
+
+    if (msg.type === 'SYNC_FAILED') {
+      state.syncing = false;
+      updateNetworkIndicator();
+    }
+  });
+}
+
+// Network & UI Event Listeners
+window.addEventListener('online', () => {
+  updateNetworkIndicator();
+  triggerReconnectSync();
+});
+
+window.addEventListener('offline', () => {
+  state.syncing = false;
+  updateNetworkIndicator();
+});
 
 els.imoSelect.addEventListener('change', (e) => {
   state.selectedImo = e.target.value;
@@ -308,13 +466,17 @@ els.filterSelectedDevice.addEventListener('change', (e) => {
 els.refreshBtn.addEventListener('click', async () => {
   if (!navigator.onLine) {
     await fetchAllData();
-    showFeedback('Offline mode — displaying cached vessel & device catalog from Last Sync.');
+    showFeedback('Offline mode — showing cached devices & IndexedDB queued inspections.');
     return;
   }
   try {
-    showFeedback('Syncing vessel & device catalog with server...');
-    await fetchAllData({ forceNetwork: true });
-    showFeedback('Synced latest devices and inspections.');
+    showFeedback('Syncing outbox & pulling latest vessel devices...');
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.controller.postMessage({ type: 'RUN_RECONNECT_SYNC' });
+    } else {
+      await fetchAllData({ forceNetwork: true });
+      showFeedback('Synced latest devices and inspections.');
+    }
   } catch (err) {
     showFeedback(`Sync failed: ${err.message}`, true);
   }
@@ -336,8 +498,18 @@ els.inspectionForm.addEventListener('submit', async (e) => {
     unit: device.unit,
     condition: els.conditionSelect.value,
     remarks: els.remarksInput.value.trim(),
+    gps: null,
     inspectedAt: new Date().toISOString(),
   };
+
+  els.readingInput.value = '';
+  els.remarksInput.value = '';
+
+  // Offline-first: immediately store in IndexedDB outbox when offline
+  if (!navigator.onLine) {
+    await queueInspectionOffline(payload, device);
+    return;
+  }
 
   try {
     const res = await fetch('/api/inspections', {
@@ -349,16 +521,12 @@ els.inspectionForm.addEventListener('submit', async (e) => {
     const data = await res.json();
 
     state.inspections.unshift(data.inspection);
-    setLastSyncTime(data.serverTime);
-    els.readingInput.value = '';
-    els.remarksInput.value = '';
-    showFeedback(`Saved inspection for ${device.code}.`);
+    await persistLastSyncTime(data.serverTime);
+    showFeedback(`Saved & synced inspection for ${device.code}.`);
     renderAll();
   } catch (err) {
-    showFeedback(
-      `Failed to save while offline — Stage 4 will queue this into IndexedDB & Background Sync!`,
-      true
-    );
+    // Graceful fallback if network drops mid-request!
+    await queueInspectionOffline(payload, device);
   }
 });
 
@@ -376,7 +544,6 @@ function updateStandaloneBadge() {
 }
 
 window.addEventListener('beforeinstallprompt', (e) => {
-  // Prevent mini-infobar on mobile and stash the event for our custom Install App button
   e.preventDefault();
   deferredInstallPrompt = e;
   els.installBtn.hidden = false;
@@ -421,7 +588,7 @@ function applyManifestShortcutParams() {
   }
 }
 
-// Stage 3: Service Worker Registration & Controlled Version Updates
+// Stage 3 + 4: Module Service Worker Registration & Controlled Version Updates
 let waitingWorker = null;
 
 function promptServiceWorkerUpdate(worker) {
@@ -442,7 +609,6 @@ async function registerServiceWorker() {
 
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController) {
-      // First-time SW activation via clients.claim(): warm API_CACHE through the newly active SW!
       fetchAllData().catch(() => {});
       return;
     }
@@ -473,15 +639,21 @@ async function registerServiceWorker() {
   }
 }
 
-// Initialize Stage 1 + Stage 2 + Stage 3
+// Initialize Stage 1–4
 updateNetworkIndicator();
 updateStandaloneBadge();
 loadPersistedLastSyncTime();
 registerServiceWorker();
-fetchAllData()
-  .then(() => {
-    applyManifestShortcutParams();
-  })
-  .catch((err) => {
-    showFeedback(`Unable to load data: ${err.message}`, true);
-  });
+refreshOutboxState().then(() => {
+  fetchAllData()
+    .then(() => {
+      applyManifestShortcutParams();
+      // If user reopened the app online while items were still queued in IndexedDB, sync them!
+      if (navigator.onLine && state.outbox.length > 0) {
+        triggerReconnectSync();
+      }
+    })
+    .catch((err) => {
+      showFeedback(`Unable to load data: ${err.message}`, true);
+    });
+});

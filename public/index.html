@@ -25,6 +25,7 @@
       <div class="status-cluster">
         <span id="installed-badge" class="pill pill-installed" hidden>Standalone App</span>
         <span id="network-badge" class="pill pill-online" role="status">Online</span>
+        <span id="outbox-badge" class="pill pill-outbox" hidden>0 Queued</span>
         <span class="meta-item">
           Last Sync: <strong id="last-sync-time">Never</strong>
         </span>
@@ -143,6 +144,7 @@
       </div>
     </main>
 
+    <script src="/db.js"></script>
     <script type="module" src="/app.js"></script>
   </body>
 </html>
