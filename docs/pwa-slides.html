@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PWA in practice — FleetDeck Check</title>
+<style>
+  :root {
+    --ink: #38365a;
+    --ink-soft: #6b6990;
+    --lav: #e9e3ff;
+    --lav-d: #b9a9f5;
+    --mint: #dcf5ea;
+    --mint-d: #8fd8b8;
+    --peach: #ffe6da;
+    --peach-d: #ffb596;
+    --sky: #deeefe;
+    --sky-d: #94c6f5;
+    --butter: #fff4cf;
+    --butter-d: #f1d36b;
+    --rose: #ffe0ea;
+    --rose-d: #f5a3bd;
+    --card: rgba(255, 255, 255, 0.72);
+    --radius: 24px;
+    --ease: cubic-bezier(0.22, 0.8, 0.28, 1);
+  }
+
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; }
+
+  body {
+    font-family: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--ink);
+    background: linear-gradient(135deg, #f6f2ff 0%, #eaf6ff 45%, #fff3ec 100%);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .blob {
+    position: fixed; border-radius: 50%; filter: blur(70px); opacity: 0.55;
+    z-index: 0; pointer-events: none; animation: float 18s ease-in-out infinite;
+  }
+  .blob.b1 { width: 38vmax; height: 38vmax; background: var(--lav-d); top: -12vmax; left: -10vmax; }
+  .blob.b2 { width: 32vmax; height: 32vmax; background: var(--mint-d); bottom: -12vmax; right: -8vmax; animation-delay: -6s; }
+  .blob.b3 { width: 24vmax; height: 24vmax; background: var(--peach-d); top: 35%; right: 25%; opacity: 0.3; animation-delay: -11s; }
+  @keyframes float {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(4vmax, 3vmax) scale(1.1); }
+  }
+
+  .progress { position: fixed; top: 0; left: 0; height: 5px; width: 0; z-index: 20;
+    background: linear-gradient(90deg, var(--lav-d), var(--sky-d), var(--mint-d));
+    transition: width 0.5s var(--ease); border-radius: 0 6px 6px 0; }
+
+  .deck { position: fixed; inset: 0; z-index: 1; }
+
+  .slide {
+    position: absolute; inset: 0; overflow-y: auto;
+    padding: clamp(28px, 5vw, 64px) clamp(20px, 6vw, 96px) 110px;
+    display: flex; flex-direction: column;
+    opacity: 0; visibility: hidden; transform: translateX(40px) scale(0.985);
+    transition: opacity 0.5s var(--ease), transform 0.6s var(--ease), visibility 0s 0.6s;
+  }
+  .slide.past { transform: translateX(-40px) scale(0.985); }
+  .slide.active { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+  .inner { width: 100%; max-width: 1100px; margin: auto; }
+
+  .rv { opacity: 0; transform: translateY(16px); }
+  .slide.active .rv { animation: rise 0.6s var(--ease) forwards; animation-delay: calc(var(--i, 0) * 70ms + 120ms); }
+  @keyframes rise { to { opacity: 1; transform: none; } }
+
+  .eyebrow {
+    display: inline-block; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.12em;
+    text-transform: uppercase; padding: 6px 14px; border-radius: 99px; margin-bottom: 14px;
+    background: var(--lav); color: #6a58c9;
+  }
+  h1 { font-size: clamp(2.4rem, 6.2vw, 4.6rem); line-height: 1.04; letter-spacing: -0.03em; }
+  h2 { font-size: clamp(1.7rem, 3.8vw, 2.8rem); line-height: 1.12; letter-spacing: -0.02em; margin-bottom: 8px; }
+  h3 { font-size: 1.08rem; margin-bottom: 6px; }
+  .lead { font-size: clamp(1rem, 1.7vw, 1.3rem); color: var(--ink-soft); margin-top: 10px; max-width: 46em; line-height: 1.5; }
+  p, li { line-height: 1.5; }
+  small, .muted { color: var(--ink-soft); }
+  b, strong { font-weight: 700; }
+  .grad { background: linear-gradient(90deg, #8d73f0, #5eaaf0 55%, #4fc79c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+  .grid { display: grid; gap: 16px; margin-top: 26px; }
+  .g2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+  .g3 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
+  .g4 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+
+  .card {
+    background: var(--card); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.9);
+    border-radius: var(--radius); padding: 20px 22px; box-shadow: 0 10px 30px -14px rgba(90, 80, 160, 0.25);
+    transition: transform 0.3s var(--ease), box-shadow 0.3s var(--ease);
+  }
+  .card:hover { transform: translateY(-3px); box-shadow: 0 16px 34px -14px rgba(90, 80, 160, 0.35); }
+  .card .ico { font-size: 1.7rem; display: block; margin-bottom: 8px; }
+  .card p, .card li { font-size: 0.95rem; color: var(--ink-soft); }
+  .c-lav { background: var(--lav); } .c-mint { background: var(--mint); } .c-peach { background: var(--peach); }
+  .c-sky { background: var(--sky); } .c-butter { background: var(--butter); } .c-rose { background: var(--rose); }
+
+  .pill { display: inline-block; padding: 4px 12px; border-radius: 99px; font-size: 0.8rem; font-weight: 700; }
+  .p-lav { background: var(--lav); color: #6a58c9; } .p-mint { background: var(--mint); color: #2d8a64; }
+  .p-peach { background: var(--peach); color: #c46a42; } .p-sky { background: var(--sky); color: #3b7fc0; }
+  .p-butter { background: var(--butter); color: #a07f10; } .p-rose { background: var(--rose); color: #c04a73; }
+
+  a.ref {
+    display: inline-block; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.74rem;
+    padding: 3px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.85); color: #5a49b8;
+    text-decoration: none; border: 1px dashed var(--lav-d); margin: 2px 4px 2px 0; white-space: nowrap;
+    transition: background 0.2s, transform 0.2s;
+  }
+  a.ref:hover { background: #fff; transform: translateY(-1px); }
+  a.ref::before { content: "↗ "; opacity: 0.6; }
+  .refs { margin-top: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 0.8rem; color: var(--ink-soft); }
+
+  code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.88em; background: rgba(255, 255, 255, 0.75); padding: 1px 7px; border-radius: 7px; }
+  pre {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: clamp(0.72rem, 1.15vw, 0.9rem); line-height: 1.55;
+    background: #fbfaff; border: 1px solid var(--lav); border-radius: 20px; padding: 18px 22px; overflow-x: auto;
+    box-shadow: 0 10px 30px -16px rgba(90, 80, 160, 0.3); color: #4a4872;
+  }
+  pre .k { color: #8a62d6; } pre .s { color: #2f9a72; } pre .c { color: #a4a2c4; font-style: italic; } pre .n { color: #d0793f; } pre .h { background: var(--butter); border-radius: 5px; padding: 0 3px; }
+  pre.tree .d { color: #5a8fd0; font-weight: 700; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 22px; }
+  .step { padding: 12px 18px; border-radius: 18px; font-weight: 700; font-size: 0.95rem; }
+  .step small { display: block; font-weight: 500; font-size: 0.78rem; margin-top: 2px; }
+  .arrow { color: var(--lav-d); font-size: 1.4rem; font-weight: 700; }
+
+  table { width: 100%; border-collapse: separate; border-spacing: 0 8px; margin-top: 18px; font-size: 0.93rem; }
+  th { text-align: left; font-size: 0.74rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-soft); padding: 0 14px; }
+  td { padding: 12px 14px; background: var(--card); vertical-align: top; }
+  td:first-child { border-radius: 16px 0 0 16px; } td:last-child { border-radius: 0 16px 16px 0; }
+
+  ul.ticks { list-style: none; padding: 0; }
+  ul.ticks li { padding-left: 28px; position: relative; margin: 7px 0; }
+  ul.ticks li::before { content: "✓"; position: absolute; left: 0; top: 1px; width: 20px; height: 20px; border-radius: 50%; background: var(--mint); color: #2d8a64; font-size: 0.72rem; font-weight: 800; display: grid; place-items: center; }
+  ul.ticks.warn li::before { content: "!"; background: var(--butter); color: #a07f10; }
+  ol.nums { list-style: none; padding: 0; counter-reset: n; }
+  ol.nums li { counter-increment: n; padding-left: 38px; position: relative; margin: 10px 0; }
+  ol.nums li::before { content: counter(n); position: absolute; left: 0; top: -1px; width: 26px; height: 26px; border-radius: 50%; background: var(--lav); color: #6a58c9; font-weight: 800; font-size: 0.82rem; display: grid; place-items: center; }
+
+  .formula { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 26px; font-size: clamp(1rem, 2vw, 1.4rem); font-weight: 700; }
+  .formula .op { color: var(--lav-d); font-size: 1.6em; }
+  .formula .box { padding: 14px 22px; border-radius: 20px; }
+
+  .note { margin-top: 18px; padding: 12px 18px; border-radius: 16px; font-size: 0.9rem; background: var(--butter); color: #7a620d; }
+  .note.info { background: var(--sky); color: #35688f; }
+
+  .hero { text-align: center; }
+  .hero .lead { margin-inline: auto; }
+  .hero .logo { font-size: 4.2rem; display: inline-block; animation: bob 4s ease-in-out infinite; }
+  @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-10px) rotate(3deg); } }
+  .hint { margin-top: 34px; color: var(--ink-soft); font-size: 0.85rem; }
+  kbd { background: #fff; border: 1px solid var(--lav); border-bottom-width: 3px; border-radius: 8px; padding: 1px 8px; font-size: 0.8rem; }
+
+  .sw-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+  .legend-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0; font-size: 0.9rem; }
+
+  .nav { position: fixed; z-index: 30; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px;
+    padding: 8px 12px; border-radius: 99px; background: rgba(255, 255, 255, 0.82); backdrop-filter: blur(12px);
+    box-shadow: 0 10px 30px -10px rgba(90, 80, 160, 0.35); max-width: calc(100vw - 24px); }
+  .nav button { width: 40px; height: 40px; flex: 0 0 auto; border-radius: 50%; border: 0; cursor: pointer; background: var(--lav); color: #6a58c9; font-size: 1.1rem; font-weight: 800; transition: transform 0.2s, background 0.2s, color 0.2s; }
+  .nav button:hover { background: var(--lav-d); color: #fff; transform: scale(1.08); }
+  .nav button:disabled { opacity: 0.35; cursor: default; transform: none; background: var(--lav); color: #6a58c9; }
+  .dots { display: flex; gap: 6px; align-items: center; overflow-x: auto; max-width: min(720px, calc(100vw - 130px)); scrollbar-width: none; }
+  .dots::-webkit-scrollbar { display: none; }
+  .nav button.dot {
+    width: 32px; height: 32px; padding: 0; border-radius: 50%;
+    font-size: 0.78rem; line-height: 1; letter-spacing: 0;
+    background: var(--lav); color: #6a58c9;
+  }
+  .nav button.dot:hover { background: #d9cffc; color: #5a49b8; transform: none; }
+  .nav button.dot.on { background: var(--lav-d); color: #fff; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .rv { opacity: 1; transform: none; }
+  }
+</style>
+</head>
+<body>
+<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+<div class="progress" id="progress"></div>
+
+<main class="deck" id="deck">
+
+  <!-- 1. Title -->
+  <section class="slide" data-title="Intro">
+    <div class="inner hero">
+      <div class="logo rv">⚓</div>
+      <h1 class="rv"><span class="grad">Progressive Web Apps</span><br />in practice</h1>
+      <p class="lead rv">Manifest, service worker, caching and OS-level features, walked through with the <b>FleetDeck Check</b> maritime inspection app.</p>
+      <p class="hint rv">Use <kbd>←</kbd> <kbd>→</kbd> or <kbd>Space</kbd> to navigate · <kbd>F</kbd> fullscreen · <kbd>Home</kbd>/<kbd>End</kbd> to jump</p>
+    </div>
+  </section>
+
+  <!-- 2. What is a PWA -->
+  <section class="slide" data-title="What">
+    <div class="inner">
+      <span class="eyebrow rv">What</span>
+      <h2 class="rv">A website that behaves like an app</h2>
+      <p class="lead rv">A PWA is a normal web app (HTML, CSS, JS) enhanced with a few web standards so it can be <b>installed</b>, work <b>offline</b>, and use <b>device features</b>.</p>
+      <div class="formula rv">
+        <span class="box c-sky">HTTPS</span><span class="op">+</span>
+        <span class="box c-peach">Web App Manifest</span><span class="op">+</span>
+        <span class="box c-mint">Service Worker</span><span class="op">=</span>
+        <span class="box c-lav">PWA</span>
+      </div>
+      <div class="grid g3">
+        <div class="card c-peach rv"><span class="ico">📲</span><h3>Installable</h3><p>Own icon, own window, launches from dock, taskbar or home screen. Driven by the manifest.</p></div>
+        <div class="card c-mint rv"><span class="ico">🛟</span><h3>Reliable</h3><p>Loads instantly, even with no network. Driven by the service worker and Cache Storage.</p></div>
+        <div class="card c-lav rv"><span class="ico">🔌</span><h3>Capable</h3><p>Badges, shortcuts, geolocation, background sync, push. Driven by web APIs.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Why / advantages -->
+  <section class="slide" data-title="Why">
+    <div class="inner">
+      <span class="eyebrow rv">Why</span>
+      <h2 class="rv">Why teams choose PWAs</h2>
+      <p class="lead rv">Our use case: a ship has steel bulkheads and patchy satellite links. The crew still needs to log inspections.</p>
+      <div class="grid g3">
+        <div class="card c-mint rv"><span class="ico">📡</span><h3>Works offline</h3><p>Full UI and last-known data from cache. Writes are queued and synced later.</p></div>
+        <div class="card c-sky rv"><span class="ico">⚡</span><h3>Fast</h3><p>App shell comes from local cache, not the network. Near-instant repeat loads.</p></div>
+        <div class="card c-peach rv"><span class="ico">🧩</span><h3>One codebase</h3><p>Same code on Windows, macOS, Linux, Android and iOS. No per-store builds.</p></div>
+        <div class="card c-lav rv"><span class="ico">🚀</span><h3>Instant updates</h3><p>Deploy and users get the new version. No app store review.</p></div>
+        <div class="card c-butter rv"><span class="ico">🔗</span><h3>Linkable</h3><p>Still a URL. Share it, open it in a browser, deep-link into it.</p></div>
+        <div class="card c-rose rv"><span class="ico">🪟</span><h3>Feels native</h3><p>Standalone window, dock badge, right-click shortcuts, persistent storage.</p></div>
+      </div>
+      <p class="note rv">Trade-offs: iOS has fewer APIs (no Background Sync), and cache invalidation needs a deliberate strategy. Both are covered in the next slides.</p>
+    </div>
+  </section>
+
+  <!-- 4. Is it PWA ready -->
+  <section class="slide" data-title="Check">
+    <div class="inner">
+      <span class="eyebrow rv">Verify</span>
+      <h2 class="rv">How do we know the site is PWA-ready?</h2>
+      <div class="grid g2">
+        <div class="card c-sky rv">
+          <h3>🔦 Lighthouse</h3>
+          <ol class="nums">
+            <li>Open the site in Chrome (<code>http://localhost:3000</code>).</li>
+            <li><kbd>F12</kbd> then the <b>Lighthouse</b> tab.</li>
+            <li>Pick <b>Navigation</b> mode and a device, then <b>Analyze page load</b>.</li>
+            <li>Read the report for performance, accessibility, best practices and SEO.</li>
+          </ol>
+          <p class="note" style="margin-top:12px">Lighthouse 12+ (Chrome 124+) removed the dedicated PWA score. Use the Application panel (right) for installability. Older Lighthouse (11 and below) still has the PWA category: <code>npx lighthouse@11 URL --only-categories=pwa</code>.</p>
+        </div>
+        <div class="card c-mint rv">
+          <h3>🧰 DevTools → Application</h3>
+          <ul class="ticks">
+            <li><b>Manifest</b>: parsed fields, icons, shortcuts and an <b>Installability</b> section listing any blocking errors.</li>
+            <li><b>Service workers</b>: status, update, skip waiting, offline checkbox, sync and push test buttons.</li>
+            <li><b>Cache storage</b>: every cache and its entries.</li>
+            <li><b>IndexedDB</b>: the offline outbox.</li>
+            <li>Install icon in the address bar means Chrome sees it as installable.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="grid g2" style="margin-top:16px">
+        <div class="card rv">
+          <h3>Installability checklist <span class="pill p-mint">this repo passes</span></h3>
+          <ul class="ticks">
+            <li>Secure context: HTTPS or <code>localhost</code></li>
+            <li>Linked manifest with <code>name</code>, <code>start_url</code>, <code>display</code></li>
+            <li>192px and 512px icons (plus a maskable one)</li>
+            <li>Registered service worker with a <code>fetch</code> handler (needed for offline)</li>
+          </ul>
+        </div>
+        <div class="card rv">
+          <h3>Offline test</h3>
+          <p>Application → Service workers → tick <b>Offline</b> (or Network → Offline), then reload. If the app still renders, the shell is cached properly.</p>
+          <div class="refs"><a class="ref" data-ref="public/index.html#L6-L12" target="_blank">public/index.html:6-12</a></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. Repo setup -->
+  <section class="slide" data-title="Repo">
+    <div class="inner">
+      <span class="eyebrow rv">Repo</span>
+      <h2 class="rv">Repo setup: tiny and dependency-free</h2>
+      <p class="lead rv">Vanilla JS, no bundler, no npm packages. Every PWA mechanism is readable in the source and in DevTools.</p>
+      <div class="grid g2">
+<pre class="tree rv"><span class="d">pwa-demo/</span>
+├─ package.json        <span class="c"># npm start → node server.js</span>
+├─ server.js           <span class="c"># Node http(s) server, API + static</span>
+├─ <span class="d">data/</span>
+│  └─ db.json          <span class="c"># re-read per request (live edits)</span>
+└─ <span class="d">public/</span>              <span class="c"># what the browser gets</span>
+   ├─ index.html       <span class="c"># links manifest, theme-color</span>
+   ├─ app.js           <span class="c"># UI, SW registration, OS APIs</span>
+   ├─ styles.css
+   ├─ <span class="h">manifest.json</span>    <span class="c"># install metadata</span>
+   ├─ <span class="h">sw.js</span>            <span class="c"># service worker</span>
+   ├─ db.js            <span class="c"># IndexedDB (app + SW share)</span>
+   └─ <span class="d">icons/</span>            <span class="c"># 192, 512, maskable, svg</span></pre>
+        <div>
+          <div class="card c-lav rv">
+            <h3>Run it</h3>
+            <p><code>npm start</code> then open <code>http://localhost:3000</code>. <code>localhost</code> counts as a secure context, so the SW works without TLS.</p>
+          </div>
+          <div class="card c-peach rv" style="margin-top:14px">
+            <h3>Server choices that help the demo</h3>
+            <ul class="ticks">
+              <li><code>Cache-Control: no-cache</code> on static files, so DevTools shows SW cache hits, not HTTP cache.</li>
+              <li>Auto-HTTPS if <code>certs/</code> or <code>localhost.pem</code> exist (for testing on a phone over LAN).</li>
+              <li><code>db.json</code> re-read on each request: edit it while offline, go online, new device appears.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="refs rv">Refs:
+        <a class="ref" data-ref="server.js#L187-L212" target="_blank">server.js:187-212</a>
+        <a class="ref" data-ref="server.js#L228-L259" target="_blank">server.js:228-259</a>
+        <a class="ref" data-ref="package.json" target="_blank">package.json</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. Manifest -->
+  <section class="slide" data-title="Manifest">
+    <div class="inner">
+      <span class="eyebrow rv">Manifest</span>
+      <h2 class="rv">manifest.json tells the OS who the app is</h2>
+      <div class="grid g2">
+<pre class="rv">{
+  <span class="s">"name"</span>: <span class="s">"FleetDeck Check — Maritime…"</span>,
+  <span class="s">"short_name"</span>: <span class="s">"FleetDeck"</span>,
+  <span class="s">"start_url"</span>: <span class="s">"/"</span>,
+  <span class="s">"scope"</span>: <span class="s">"/"</span>,
+  <span class="s">"display"</span>: <span class="s">"standalone"</span>,
+  <span class="s">"background_color"</span>: <span class="s">"#0b2545"</span>,
+  <span class="s">"theme_color"</span>: <span class="s">"#0b2545"</span>,
+  <span class="s">"icons"</span>: [
+    { <span class="s">"src"</span>: <span class="s">"/icons/icon-192.png"</span>, <span class="s">"purpose"</span>: <span class="s">"any"</span> },
+    { <span class="s">"src"</span>: <span class="s">"/icons/icon-512.png"</span>, <span class="s">"purpose"</span>: <span class="s">"any"</span> },
+    { <span class="s">"src"</span>: <span class="s">"/icons/icon-maskable-512.png"</span>,
+      <span class="s">"purpose"</span>: <span class="s">"maskable"</span> }
+  ],
+  <span class="s">"shortcuts"</span>: [ <span class="c">/* 2 entries */</span> ]
+}</pre>
+        <div>
+          <table class="rv">
+            <tr><th>Field</th><th>Effect</th></tr>
+            <tr><td><code>name</code> / <code>short_name</code></td><td>Install dialog, app list, under the icon</td></tr>
+            <tr><td><code>start_url</code> + <code>scope</code></td><td>What opens on launch, and which URLs stay inside the app window</td></tr>
+            <tr><td><code>display</code></td><td><code>standalone</code> removes browser UI</td></tr>
+            <tr><td><code>theme_color</code> / <code>background_color</code></td><td>Title bar colour, splash screen</td></tr>
+            <tr><td><code>icons</code></td><td>192 and 512 required; <b>maskable</b> adapts to Android icon shapes</td></tr>
+            <tr><td><code>shortcuts</code></td><td>Right-click or long-press jump list</td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="refs rv">Refs:
+        <a class="ref" data-ref="public/manifest.json#L1-L38" target="_blank">manifest.json:1-38</a>
+        <a class="ref" data-ref="public/manifest.json#L39-L67" target="_blank">manifest.json:39-67 (shortcuts)</a>
+        <a class="ref" data-ref="public/index.html#L10" target="_blank">index.html:10 (link rel=manifest)</a>
+        <a class="ref" data-ref="public/index.html#L6" target="_blank">index.html:6 (theme-color)</a>
+        <a class="ref" data-ref="public/index.html#L12" target="_blank">index.html:12 (apple-touch-icon)</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. SW lifecycle -->
+  <section class="slide" data-title="Service worker">
+    <div class="inner">
+      <span class="eyebrow rv">Service worker</span>
+      <h2 class="rv">A proxy between the page and the network</h2>
+      <p class="lead rv">Runs on its own thread, survives tab closes, and intercepts every request from its scope.</p>
+      <div class="flow rv">
+        <div class="step c-sky">register<small>app.js:651</small></div><span class="arrow">→</span>
+        <div class="step c-peach">install<small>pre-cache shell</small></div><span class="arrow">→</span>
+        <div class="step c-butter">waiting<small>if an old SW is live</small></div><span class="arrow">→</span>
+        <div class="step c-mint">activate<small>delete old caches, claim</small></div><span class="arrow">→</span>
+        <div class="step c-lav">fetch<small>route every request</small></div>
+      </div>
+<pre class="rv" style="margin-top:22px"><span class="c">// app.js — page side</span>
+<span class="k">const</span> registration = <span class="k">await</span> navigator.serviceWorker.register(<span class="s">'/sw.js'</span>);
+
+<span class="c">// sw.js — worker side</span>
+self.addEventListener(<span class="s">'install'</span>,  e =&gt; e.waitUntil(caches.open(SHELL_CACHE).then(c =&gt; c.addAll(APP_SHELL_ASSETS))));
+self.addEventListener(<span class="s">'activate'</span>, e =&gt; e.waitUntil(<span class="c">/* purge old caches */</span> self.clients.claim()));
+self.addEventListener(<span class="s">'fetch'</span>,    e =&gt; <span class="c">/* pick a strategy per URL */</span>);
+self.addEventListener(<span class="s">'sync'</span>,     e =&gt; <span class="c">/* flush the offline outbox */</span>);</pre>
+      <div class="refs rv">Refs:
+        <a class="ref" data-ref="public/app.js#L634-L670" target="_blank">app.js:634-670</a>
+        <a class="ref" data-ref="public/sw.js#L46-L51" target="_blank">sw.js:46 install</a>
+        <a class="ref" data-ref="public/sw.js#L54-L73" target="_blank">sw.js:54 activate</a>
+        <a class="ref" data-ref="public/sw.js#L279-L321" target="_blank">sw.js:279 fetch</a>
+        <a class="ref" data-ref="public/sw.js#L167-L171" target="_blank">sw.js:167 sync</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. Caches + routing -->
+  <section class="slide" data-title="Cache map">
+    <div class="inner">
+      <span class="eyebrow rv">Caching</span>
+      <h2 class="rv">Two caches, four routes</h2>
+      <div class="grid g2" style="margin-top:18px">
+        <div class="card c-peach rv">
+          <h3>🗄 <code>fleetdeck-shell-v3</code></h3>
+          <p>Pre-cached at install: <code>/</code>, <code>index.html</code>, <code>styles.css</code>, <code>app.js</code>, <code>db.js</code>, <code>manifest.json</code>, 4 icons. The app can boot with zero network.</p>
+        </div>
+        <div class="card c-mint rv">
+          <h3>🗄 <code>fleetdeck-api-v3</code></h3>
+          <p>Filled at runtime as API responses arrive, and refreshed by Background Sync. Gives the UI vessels, devices and inspections offline.</p>
+        </div>
+      </div>
+      <table class="rv">
+        <tr><th>Request</th><th>Strategy</th><th>Why</th></tr>
+        <tr><td>Page navigation</td><td><span class="pill p-sky">Shell + background refresh</span></td><td>Instant launch; <code>index.html</code> refreshed after serving</td></tr>
+        <tr><td><code>/api/reference-codes</code></td><td><span class="pill p-peach">Cache-First</span></td><td>Static fault codes; rarely change</td></tr>
+        <tr><td><code>/api/vessels</code>, <code>/api/devices</code></td><td><span class="pill p-lav">Stale-While-Revalidate</span></td><td>Show cached now, update for next time</td></tr>
+        <tr><td><code>/api/inspections</code></td><td><span class="pill p-mint">Network-First</span></td><td>Freshness matters; cache is the offline fallback</td></tr>
+        <tr><td>Everything else (JS, CSS, icons)</td><td><span class="pill p-peach">Cache-First</span></td><td>Versioned shell assets</td></tr>
+      </table>
+      <div class="refs rv">Refs:
+        <a class="ref" data-ref="public/sw.js#L18-L35" target="_blank">sw.js:18-35 (cache names + shell list)</a>
+        <a class="ref" data-ref="public/sw.js#L279-L321" target="_blank">sw.js:279-321 (router)</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 9. Strategies -->
+  <section class="slide" data-title="Strategies">
+    <div class="inner">
+      <span class="eyebrow rv">Caching</span>
+      <h2 class="rv">The three strategies, as implemented</h2>
+      <div class="grid g3">
+        <div class="card c-peach rv">
+          <h3>Cache-First</h3>
+          <p><b>1.</b> Look in cache.<br /><b>2.</b> Hit → return it. No network.<br /><b>3.</b> Miss → fetch, store a copy, return.</p>
+          <p style="margin-top:10px"><span class="pill p-peach">fastest · can go stale</span></p>
+          <div class="refs"><a class="ref" data-ref="public/sw.js#L196-L212" target="_blank">sw.js:196</a></div>
+        </div>
+        <div class="card c-lav rv">
+          <h3>Stale-While-Revalidate</h3>
+          <p><b>1.</b> Return cached copy immediately.<br /><b>2.</b> In parallel, fetch and overwrite the cache.<br /><b>3.</b> <code>event.waitUntil</code> keeps the SW alive for step 2.</p>
+          <p style="margin-top:10px"><span class="pill p-lav">fast · fresh next time</span></p>
+          <div class="refs"><a class="ref" data-ref="public/sw.js#L216-L254" target="_blank">sw.js:216</a></div>
+        </div>
+        <div class="card c-mint rv">
+          <h3>Network-First</h3>
+          <p><b>1.</b> Try network (<code>no-store</code>).<br /><b>2.</b> Success → update cache, return.<br /><b>3.</b> Fails (offline) → return cached copy.</p>
+          <p style="margin-top:10px"><span class="pill p-mint">fresh · offline fallback</span></p>
+          <div class="refs"><a class="ref" data-ref="public/sw.js#L257-L277" target="_blank">sw.js:257</a></div>
+        </div>
+      </div>
+<pre class="rv" style="margin-top:20px"><span class="c">// sw.js — the router (simplified)</span>
+<span class="s">'/api/reference-codes'</span>            <span class="k">→</span> cacheFirst(API_CACHE)
+<span class="s">'/api/vessels'</span>, <span class="s">'/api/devices'</span>   <span class="k">→</span> staleWhileRevalidate(API_CACHE)
+<span class="s">'/api/inspections'</span>                <span class="k">→</span> networkFirst(API_CACHE)
+<span class="c">everything else</span>                    <span class="k">→</span> cacheFirst(SHELL_CACHE)</pre>
+      <p class="note info rv">Only <code>GET</code> requests on the same origin are handled. <code>POST</code> goes straight to the network (offline writes go through the outbox instead).</p>
+    </div>
+  </section>
+
+  <!-- 10. How cache updates -->
+  <section class="slide" data-title="Cache updates">
+    <div class="inner">
+      <span class="eyebrow rv">Caching</span>
+      <h2 class="rv">How does cached content get updated?</h2>
+      <div class="grid g2">
+        <div class="card c-lav rv">
+          <h3>1 · Stale-While-Revalidate</h3>
+          <p><code>/api/vessels</code> and <code>/api/devices</code> are served from cache, then silently re-fetched. The next load shows fresh data.</p>
+          <div class="refs"><a class="ref" data-ref="public/sw.js#L216-L254" target="_blank">sw.js:216-254</a></div>
+        </div>
+        <div class="card c-mint rv">
+          <h3>2 · Network-First</h3>
+          <p>Every successful <code>/api/inspections</code> response overwrites the cached one with <code>cache.put</code>.</p>
+          <div class="refs"><a class="ref" data-ref="public/sw.js#L257-L277" target="_blank">sw.js:257-277</a></div>
+        </div>
+        <div class="card c-sky rv">
+          <h3>3 · Reconnect pull</h3>
+          <p>When a sync runs, the SW fetches vessels, devices and inspections with <code>no-store</code> and writes them into <code>fleetdeck-api-v3</code>. New devices appear without a reload.</p>
+          <div class="refs"><a class="ref" data-ref="public/sw.js#L112-L128" target="_blank">sw.js:112-128</a></div>
+        </div>
+        <div class="card c-peach rv">
+          <h3>4 · Version bump</h3>
+          <p>Change <code>SW_VERSION</code> and the cache names change. On <code>activate</code> every cache not in the allowed set is deleted.</p>
+          <div class="refs">
+            <a class="ref" data-ref="public/sw.js#L18-L20" target="_blank">sw.js:18-20</a>
+            <a class="ref" data-ref="public/sw.js#L54-L73" target="_blank">sw.js:54-73</a>
+          </div>
+        </div>
+      </div>
+      <p class="note rv"><b>Gotcha to mention:</b> the shell files (<code>app.js</code>, <code>styles.css</code>…) are Cache-First. Only <code>index.html</code> is refreshed on navigation. Edited JS or CSS reaches users only after you bump <code>SW_VERSION</code>.</p>
+    </div>
+  </section>
+
+  <!-- 11. SW update flow -->
+  <section class="slide" data-title="SW update">
+    <div class="inner">
+      <span class="eyebrow rv">Updates</span>
+      <h2 class="rv">Shipping a new service worker, safely</h2>
+      <p class="lead rv">The browser re-checks <code>sw.js</code> (and files it imports, like <code>db.js</code>) on navigation. A single changed byte starts an update.</p>
+      <div class="flow rv">
+        <div class="step c-sky">New <code>sw.js</code> bytes<small>browser detects diff</small></div><span class="arrow">→</span>
+        <div class="step c-peach">install<small>new caches filled</small></div><span class="arrow">→</span>
+        <div class="step c-butter">waiting<small>old SW still serving</small></div><span class="arrow">→</span>
+        <div class="step c-rose">Update banner<small>user clicks Reload</small></div>
+      </div>
+      <div class="flow rv" style="margin-top:10px">
+        <div class="step c-rose"><code>SKIP_WAITING</code> message<small>postMessage to waiting SW</small></div><span class="arrow">→</span>
+        <div class="step c-mint">activate<small>old caches deleted, clients.claim()</small></div><span class="arrow">→</span>
+        <div class="step c-lav"><code>controllerchange</code><small>page reloads on new version</small></div>
+      </div>
+      <div class="grid g2">
+        <div class="card rv">
+          <h3>Why wait for the user?</h3>
+          <p>Calling <code>skipWaiting()</code> silently could swap code under an open form and lose input. The app asks first. Note <code>install</code> in this repo does <b>not</b> call it.</p>
+        </div>
+        <div class="card rv">
+          <h3>Demo it</h3>
+          <ul class="ticks">
+            <li>Change <code>SW_VERSION</code> to <code>'v4'</code> and reload.</li>
+            <li>Banner appears. In Application → Service workers the new one is <b>waiting</b>.</li>
+            <li>Click <b>Reload &amp; Update</b>; Cache Storage now shows only <code>v4</code> caches.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="refs rv">Refs:
+        <a class="ref" data-ref="public/app.js#L621-L670" target="_blank">app.js:621-670</a>
+        <a class="ref" data-ref="public/sw.js#L174-L186" target="_blank">sw.js:174-186</a>
+        <a class="ref" data-ref="public/index.html#L50" target="_blank">index.html:50 (banner)</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 12. Offline writes + sync -->
+  <section class="slide" data-title="Offline sync">
+    <div class="inner">
+      <span class="eyebrow rv">Offline</span>
+      <h2 class="rv">Offline writes: IndexedDB outbox + Background Sync</h2>
+      <p class="lead rv">Cache Storage handles reads. Writes need a durable queue that the page <i>and</i> the service worker can both reach.</p>
+      <div class="flow rv">
+        <div class="step c-peach">Offline submit<small>app.js:540</small></div><span class="arrow">→</span>
+        <div class="step c-butter">Save to <code>outbox</code><small>IndexedDB, db.js</small></div><span class="arrow">→</span>
+        <div class="step c-sky"><code>sync.register</code><small>tag: sync-inspections</small></div><span class="arrow">→</span>
+        <div class="step c-mint">Back online<small>browser fires <code>sync</code></small></div>
+      </div>
+      <div class="flow rv" style="margin-top:10px">
+        <div class="step c-lav">PUSH outbox<small>POST /api/inspections/sync</small></div><span class="arrow">→</span>
+        <div class="step c-mint">PULL fresh data<small>into API cache</small></div><span class="arrow">→</span>
+        <div class="step c-rose">Clear badge<small>update lastSyncTime</small></div><span class="arrow">→</span>
+        <div class="step c-sky">BroadcastChannel<small>UI re-renders</small></div>
+      </div>
+      <div class="grid g3">
+        <div class="card c-mint rv"><h3>Why IndexedDB?</h3><p><code>localStorage</code> is sync and not available in service workers. IndexedDB is async and shared.</p></div>
+        <div class="card c-peach rv"><h3>Idempotent</h3><p>Each record has a <code>clientId</code>; the server de-duplicates, so a retried sync is safe.</p></div>
+        <div class="card c-lav rv"><h3>Fallback</h3><p>Safari and Firefox lack Background Sync, so a window <code>online</code> event triggers the same sync.</p></div>
+      </div>
+      <div class="refs rv">Refs:
+        <a class="ref" data-ref="public/db.js" target="_blank">db.js</a>
+        <a class="ref" data-ref="public/app.js#L362-L405" target="_blank">app.js:362-405</a>
+        <a class="ref" data-ref="public/sw.js#L77-L165" target="_blank">sw.js:77-165</a>
+        <a class="ref" data-ref="public/app.js#L454-L458" target="_blank">app.js:454 (online fallback)</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 13. OS-level -->
+  <section class="slide" data-title="OS features">
+    <div class="inner">
+      <span class="eyebrow rv">OS-level</span>
+      <h2 class="rv">Where the app reaches into the operating system</h2>
+      <table class="rv">
+        <tr><th>Feature</th><th>How</th><th>In this repo</th><th>Support</th></tr>
+        <tr><td>📲 Install + own window</td><td>manifest <code>display: standalone</code>, <code>beforeinstallprompt</code>, <code>appinstalled</code></td><td>
+          <a class="ref" data-ref="public/app.js#L563-L600" target="_blank">app.js:563-600</a></td><td>Chromium, Safari (add to dock/home)</td></tr>
+        <tr><td>🖱 Dock / taskbar shortcuts</td><td>manifest <code>shortcuts</code> → URL params</td><td>
+          <a class="ref" data-ref="public/manifest.json#L39-L67" target="_blank">manifest.json:39</a>
+          <a class="ref" data-ref="public/app.js#L602-L619" target="_blank">app.js:602</a></td><td>Chromium desktop and Android</td></tr>
+        <tr><td>🔴 App icon badge</td><td><code>navigator.setAppBadge(n)</code> = queued count, also set from the SW</td><td>
+          <a class="ref" data-ref="public/app.js#L87-L101" target="_blank">app.js:87</a>
+          <a class="ref" data-ref="public/sw.js#L134-L143" target="_blank">sw.js:134</a></td><td>Chromium, Safari (installed)</td></tr>
+        <tr><td>💾 Persistent storage</td><td><code>navigator.storage.persist()</code> / <code>estimate()</code></td><td>
+          <a class="ref" data-ref="public/app.js#L672-L705" target="_blank">app.js:672-705</a></td><td>Most browsers</td></tr>
+        <tr><td>📍 Geolocation</td><td><code>getCurrentPosition</code> stamps ship coordinates</td><td>
+          <a class="ref" data-ref="public/app.js#L707-L754" target="_blank">app.js:707-754</a></td><td>All; needs permission</td></tr>
+        <tr><td>🔄 Background Sync</td><td>SW <code>sync</code> event runs when the OS reports connectivity</td><td>
+          <a class="ref" data-ref="public/sw.js#L167-L171" target="_blank">sw.js:167</a></td><td>Chromium only</td></tr>
+      </table>
+      <p class="note info rv">Tip: DevTools → More tools → <b>Sensors</b> lets you spoof ocean coordinates for the geolocation demo. Application → Service workers has a <b>Sync</b> test box.</p>
+    </div>
+  </section>
+
+  <!-- 14. Notifications -->
+  <section class="slide" data-title="Notifications">
+    <div class="inner">
+      <span class="eyebrow rv">Notifications</span>
+      <h2 class="rv">Notifications: not in this repo yet</h2>
+      <p class="lead rv">The repo has no <code>Notification</code> or <code>push</code> code today. The service worker is already the right place for it. Here is what it would take.</p>
+      <div class="grid g2">
+        <div>
+          <div class="card c-lav rv">
+            <h3>Two kinds</h3>
+            <ul class="ticks">
+              <li><b>Local</b>: the SW calls <code>showNotification()</code> itself (e.g. at the end of a sync: "3 inspections uploaded").</li>
+              <li><b>Push</b>: a server sends a message even when the app is closed; needs a push subscription and VAPID keys.</li>
+            </ul>
+          </div>
+          <div class="card c-peach rv" style="margin-top:14px">
+            <h3>Requirements</h3>
+            <ul class="ticks warn">
+              <li>User permission, ideally asked after a click, not on load.</li>
+              <li>HTTPS in production (<code>localhost</code> is fine to test).</li>
+              <li>iOS/iPadOS 16.4+: only for apps added to the Home Screen.</li>
+              <li>A push server (e.g. the <code>web-push</code> package) for remote push.</li>
+            </ul>
+          </div>
+        </div>
+<pre class="rv"><span class="c">// page — ask once, after a user gesture</span>
+<span class="k">const</span> perm = <span class="k">await</span> Notification.requestPermission();
+
+<span class="c">// sw.js — local notification after sync</span>
+self.registration.showNotification(<span class="s">'FleetDeck'</span>, {
+  body: <span class="s">`${n} inspections synced`</span>,
+  icon: <span class="s">'/icons/icon-192.png'</span>,
+  badge: <span class="s">'/icons/icon-192.png'</span>,
+  data: { url: <span class="s">'/'</span> }
+});
+
+<span class="c">// sw.js — remote push + click handling</span>
+self.addEventListener(<span class="s">'push'</span>, e =&gt; {
+  <span class="k">const</span> d = e.data.json();
+  e.waitUntil(registration.showNotification(d.title, d));
+});
+self.addEventListener(<span class="s">'notificationclick'</span>, e =&gt; {
+  e.notification.close();
+  e.waitUntil(clients.openWindow(e.notification.data.url));
+});</pre>
+      </div>
+      <div class="refs rv">Natural hook in the repo:
+        <a class="ref" data-ref="public/sw.js#L145-L163" target="_blank">sw.js:145-163 (end of performBidirectionalSync)</a>
+        <span class="pill p-butter">proposal, not implemented</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 15. Demo script -->
+  <section class="slide" data-title="Live demo">
+    <div class="inner">
+      <span class="eyebrow rv">Live demo</span>
+      <h2 class="rv">Demo script, about 5 minutes</h2>
+      <div class="grid g2">
+        <div class="card c-sky rv">
+          <ol class="nums">
+            <li><code>npm start</code>, open <code>localhost:3000</code>.</li>
+            <li>Application → <b>Manifest</b>: show fields and installability.</li>
+            <li>Application → <b>Service workers</b>: version and status.</li>
+            <li>Application → <b>Cache storage</b>: shell and API caches.</li>
+            <li>Network tab: refresh, point at <i>(from service worker)</i>.</li>
+          </ol>
+        </div>
+        <div class="card c-mint rv">
+          <ol class="nums" style="counter-reset:n 5">
+            <li>Tick <b>Offline</b>, reload: app still works.</li>
+            <li>Log an inspection: <b>Queued (Offline)</b>, dock badge shows 1, IndexedDB has a row.</li>
+            <li>Edit <code>data/db.json</code>, add a device, go back online.</li>
+            <li>Sync fires: queue clears, badge clears, new device appears.</li>
+            <li><b>Install</b> the app; right-click the icon for shortcuts.</li>
+          </ol>
+        </div>
+      </div>
+      <p class="note rv">Bonus: bump <code>SW_VERSION</code> to show the update banner and old caches being deleted.</p>
+    </div>
+  </section>
+
+  <!-- 16. Takeaways -->
+  <section class="slide" data-title="Summary">
+    <div class="inner">
+      <span class="eyebrow rv">Wrap-up</span>
+      <h2 class="rv">Takeaways</h2>
+      <div class="grid g3">
+        <div class="card c-peach rv"><span class="ico">📄</span><h3>Manifest</h3><p>Makes it installable and gives it an OS identity.</p></div>
+        <div class="card c-mint rv"><span class="ico">🛰</span><h3>Service worker</h3><p>Controls the network: precache, route, update, sync.</p></div>
+        <div class="card c-lav rv"><span class="ico">🧠</span><h3>Right strategy per URL</h3><p>Static → Cache-First. Semi-static → SWR. Critical → Network-First.</p></div>
+      </div>
+      <table class="rv">
+        <tr><th>Quick reference</th><th>File</th></tr>
+        <tr><td>Install metadata, icons, shortcuts</td><td><a class="ref" data-ref="public/manifest.json" target="_blank">public/manifest.json</a></td></tr>
+        <tr><td>Lifecycle, caches, strategies, sync, badge</td><td><a class="ref" data-ref="public/sw.js" target="_blank">public/sw.js</a></td></tr>
+        <tr><td>Registration, update banner, install prompt, OS APIs</td><td><a class="ref" data-ref="public/app.js" target="_blank">public/app.js</a></td></tr>
+        <tr><td>Offline outbox (shared by page and SW)</td><td><a class="ref" data-ref="public/db.js" target="_blank">public/db.js</a></td></tr>
+        <tr><td>Server, headers, optional HTTPS</td><td><a class="ref" data-ref="server.js" target="_blank">server.js</a></td></tr>
+      </table>
+      <p class="lead rv" style="text-align:center;margin-inline:auto">Questions?</p>
+    </div>
+  </section>
+
+</main>
+
+<nav class="nav" aria-label="Slide navigation">
+  <button id="prev" aria-label="Previous slide">‹</button>
+  <div class="dots" id="dots"></div>
+  <button id="next" aria-label="Next slide">›</button>
+</nav>
+
+<script>
+(function () {
+  var repoParam = new URLSearchParams(location.search).get('repo');
+  var REF_BASE = repoParam ? repoParam.replace(/\/+$/, '') + '/blob/main/' : '../';
+  document.querySelectorAll('a.ref[data-ref]').forEach(function (a) {
+    a.href = REF_BASE + a.getAttribute('data-ref');
+  });
+
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var dotsEl = document.getElementById('dots');
+  var progress = document.getElementById('progress');
+  var prev = document.getElementById('prev');
+  var next = document.getElementById('next');
+  var current = -1;
+
+  slides.forEach(function (slide, idx) {
+    slide.querySelectorAll('.rv').forEach(function (el, i) { el.style.setProperty('--i', i); });
+    var dot = document.createElement('button');
+    dot.className = 'dot';
+    dot.textContent = String(idx + 1);
+    dot.title = slide.dataset.title || 'Slide ' + (idx + 1);
+    dot.setAttribute('aria-label', 'Page ' + (idx + 1) + ', ' + dot.title);
+    dot.addEventListener('click', function () { go(idx); });
+    dotsEl.appendChild(dot);
+  });
+
+  function go(n) {
+    n = Math.max(0, Math.min(slides.length - 1, n));
+    if (n === current) return;
+    slides.forEach(function (s, i) {
+      s.classList.toggle('active', i === n);
+      s.classList.toggle('past', i < n);
+      s.setAttribute('aria-hidden', i === n ? 'false' : 'true');
+    });
+    slides[n].scrollTop = 0;
+    Array.prototype.forEach.call(dotsEl.children, function (d, i) {
+      var on = i === n;
+      d.classList.toggle('on', on);
+      d.setAttribute('aria-current', on ? 'page' : 'false');
+    });
+    var activeDot = dotsEl.children[n];
+    if (activeDot) {
+      dotsEl.scrollTo({ left: activeDot.offsetLeft - (dotsEl.clientWidth - activeDot.offsetWidth) / 2, behavior: 'smooth' });
+    }
+    progress.style.width = ((n + 1) / slides.length * 100) + '%';
+    prev.disabled = n === 0;
+    next.disabled = n === slides.length - 1;
+    current = n;
+    fit();
+    history.replaceState(null, '', '#' + (n + 1));
+  }
+
+  function fit() {
+    var slide = slides[current];
+    if (!slide) return;
+    var inner = slide.querySelector('.inner');
+    var cs = getComputedStyle(slide);
+    var avail = slide.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    inner.style.zoom = 1;
+    var h = inner.offsetHeight;
+    avail -= 12;
+    if (h > avail) inner.style.zoom = Math.max(0.55, avail / h);
+  }
+
+  function fromHash() {
+    var n = parseInt(location.hash.slice(1), 10);
+    return isNaN(n) ? 0 : n - 1;
+  }
+
+  prev.addEventListener('click', function () { go(current - 1); });
+  next.addEventListener('click', function () { go(current + 1); });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    switch (e.key) {
+      case 'ArrowRight': case 'PageDown': case ' ': case 'Enter': e.preventDefault(); go(current + 1); break;
+      case 'ArrowLeft': case 'PageUp': case 'Backspace': e.preventDefault(); go(current - 1); break;
+      case 'Home': go(0); break;
+      case 'End': go(slides.length - 1); break;
+      case 'f': case 'F':
+        if (document.fullscreenElement) document.exitFullscreen();
+        else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+        break;
+    }
+  });
+
+  var startX = null, startY = null;
+  document.addEventListener('touchstart', function (e) { startX = e.touches[0].clientX; startY = e.touches[0].clientY; }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    if (startX === null) return;
+    var dx = e.changedTouches[0].clientX - startX;
+    var dy = e.changedTouches[0].clientY - startY;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) go(current + (dx < 0 ? 1 : -1));
+    startX = null;
+  }, { passive: true });
+
+  window.addEventListener('resize', fit);
+  window.addEventListener('hashchange', function () { go(fromHash()); });
+  go(fromHash());
+})();
+</script>
+</body>
+</html>
