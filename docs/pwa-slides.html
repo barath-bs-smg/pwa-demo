@@ -267,6 +267,7 @@
             <li>Linked manifest with <code>name</code>, <code>start_url</code>, <code>display</code></li>
             <li>192px and 512px icons (plus a maskable one)</li>
             <li>Registered service worker with a <code>fetch</code> handler (needed for offline)</li>
+            <li><code>mobile-web-app-capable</code> in <code>index.html</code> so an installed mobile window can run without browser chrome</li>
           </ul>
         </div>
         <div class="card rv">
@@ -378,20 +379,20 @@
         <div class="step c-mint">activate<small>delete old caches, claim</small></div><span class="arrow">→</span>
         <div class="step c-lav">fetch<small>route every request</small></div>
       </div>
-<pre class="rv" style="margin-top:22px"><span class="c">// app.js — page side</span>
-<span class="k">const</span> registration = <span class="k">await</span> navigator.serviceWorker.register(<span class="s">'/sw.js'</span>);
+<pre class="rv" style="margin-top:22px"><span class="c">// app.js — page side. updateViaCache: 'none' so sw.js is never served from HTTP cache</span>
+<span class="k">const</span> registration = <span class="k">await</span> navigator.serviceWorker.register(<span class="s">'/sw.js'</span>, { updateViaCache: <span class="s">'none'</span> });
 
 <span class="c">// sw.js — worker side</span>
-self.addEventListener(<span class="s">'install'</span>,  e =&gt; e.waitUntil(caches.open(SHELL_CACHE).then(c =&gt; c.addAll(APP_SHELL_ASSETS))));
+self.addEventListener(<span class="s">'install'</span>,  e =&gt; e.waitUntil(caches.open(SHELL_CACHE).then(c =&gt; c.addAll(APP_SHELL_ASSETS)).then(() =&gt; self.skipWaiting())));
 self.addEventListener(<span class="s">'activate'</span>, e =&gt; e.waitUntil(<span class="c">/* purge old caches */</span> self.clients.claim()));
 self.addEventListener(<span class="s">'fetch'</span>,    e =&gt; <span class="c">/* pick a strategy per URL */</span>);
 self.addEventListener(<span class="s">'sync'</span>,     e =&gt; <span class="c">/* flush the offline outbox */</span>);</pre>
       <div class="refs rv">Refs:
-        <a class="ref" data-ref="public/app.js#L634-L670" target="_blank">app.js:634-670</a>
-        <a class="ref" data-ref="public/sw.js#L46-L51" target="_blank">sw.js:46 install</a>
-        <a class="ref" data-ref="public/sw.js#L54-L73" target="_blank">sw.js:54 activate</a>
-        <a class="ref" data-ref="public/sw.js#L279-L321" target="_blank">sw.js:279 fetch</a>
-        <a class="ref" data-ref="public/sw.js#L167-L171" target="_blank">sw.js:167 sync</a>
+        <a class="ref" data-ref="public/app.js#L641-L680" target="_blank">app.js:641-680</a>
+        <a class="ref" data-ref="public/sw.js#L75-L83" target="_blank">sw.js:75 install</a>
+        <a class="ref" data-ref="public/sw.js#L86-L105" target="_blank">sw.js:86 activate</a>
+        <a class="ref" data-ref="public/sw.js#L338-L376" target="_blank">sw.js:338 fetch</a>
+        <a class="ref" data-ref="public/sw.js#L203-L207" target="_blank">sw.js:203 sync</a>
       </div>
     </div>
   </section>
@@ -403,25 +404,25 @@ self.addEventListener(<span class="s">'sync'</span>,     e =&gt; <span class="c"
       <h2 class="rv">Two caches, four routes</h2>
       <div class="grid g2" style="margin-top:18px">
         <div class="card c-peach rv">
-          <h3>🗄 <code>fleetdeck-shell-v3</code></h3>
+          <h3>🗄 <code>fleetdeck-shell-v5</code></h3>
           <p>Pre-cached at install: <code>/</code>, <code>index.html</code>, <code>styles.css</code>, <code>app.js</code>, <code>db.js</code>, <code>manifest.json</code>, 4 icons. The app can boot with zero network.</p>
         </div>
         <div class="card c-mint rv">
-          <h3>🗄 <code>fleetdeck-api-v3</code></h3>
+          <h3>🗄 <code>fleetdeck-api-v5</code></h3>
           <p>Filled at runtime as API responses arrive, and refreshed by Background Sync. Gives the UI vessels, devices and inspections offline.</p>
         </div>
       </div>
       <table class="rv">
         <tr><th>Request</th><th>Strategy</th><th>Why</th></tr>
-        <tr><td>Page navigation</td><td><span class="pill p-sky">Shell + background refresh</span></td><td>Instant launch; <code>index.html</code> refreshed after serving</td></tr>
+        <tr><td>Page navigation</td><td><span class="pill p-peach">Cache-First</span></td><td>Cached <code>index.html</code> from this <code>SW_VERSION</code>, so HTML and <code>app.js</code> stay paired</td></tr>
         <tr><td><code>/api/reference-codes</code></td><td><span class="pill p-peach">Cache-First</span></td><td>Static fault codes; rarely change</td></tr>
         <tr><td><code>/api/vessels</code>, <code>/api/devices</code></td><td><span class="pill p-lav">Stale-While-Revalidate</span></td><td>Show cached now, update for next time</td></tr>
         <tr><td><code>/api/inspections</code></td><td><span class="pill p-mint">Network-First</span></td><td>Freshness matters; cache is the offline fallback</td></tr>
         <tr><td>Everything else (JS, CSS, icons)</td><td><span class="pill p-peach">Cache-First</span></td><td>Versioned shell assets</td></tr>
       </table>
       <div class="refs rv">Refs:
-        <a class="ref" data-ref="public/sw.js#L18-L35" target="_blank">sw.js:18-35 (cache names + shell list)</a>
-        <a class="ref" data-ref="public/sw.js#L279-L321" target="_blank">sw.js:279-321 (router)</a>
+        <a class="ref" data-ref="public/sw.js#L19-L35" target="_blank">sw.js:19-35 (cache names + shell list)</a>
+        <a class="ref" data-ref="public/sw.js#L338-L376" target="_blank">sw.js:338-376 (router)</a>
       </div>
     </div>
   </section>
@@ -436,19 +437,19 @@ self.addEventListener(<span class="s">'sync'</span>,     e =&gt; <span class="c"
           <h3>Cache-First</h3>
           <p><b>1.</b> Look in cache.<br /><b>2.</b> Hit → return it. No network.<br /><b>3.</b> Miss → fetch, store a copy, return.</p>
           <p style="margin-top:10px"><span class="pill p-peach">fastest · can go stale</span></p>
-          <div class="refs"><a class="ref" data-ref="public/sw.js#L196-L212" target="_blank">sw.js:196</a></div>
+          <div class="refs"><a class="ref" data-ref="public/sw.js#L255-L272" target="_blank">sw.js:255</a></div>
         </div>
         <div class="card c-lav rv">
           <h3>Stale-While-Revalidate</h3>
           <p><b>1.</b> Return cached copy immediately.<br /><b>2.</b> In parallel, fetch and overwrite the cache.<br /><b>3.</b> <code>event.waitUntil</code> keeps the SW alive for step 2.</p>
           <p style="margin-top:10px"><span class="pill p-lav">fast · fresh next time</span></p>
-          <div class="refs"><a class="ref" data-ref="public/sw.js#L216-L254" target="_blank">sw.js:216</a></div>
+          <div class="refs"><a class="ref" data-ref="public/sw.js#L275-L313" target="_blank">sw.js:275</a></div>
         </div>
         <div class="card c-mint rv">
           <h3>Network-First</h3>
           <p><b>1.</b> Try network (<code>no-store</code>).<br /><b>2.</b> Success → update cache, return.<br /><b>3.</b> Fails (offline) → return cached copy.</p>
           <p style="margin-top:10px"><span class="pill p-mint">fresh · offline fallback</span></p>
-          <div class="refs"><a class="ref" data-ref="public/sw.js#L257-L277" target="_blank">sw.js:257</a></div>
+          <div class="refs"><a class="ref" data-ref="public/sw.js#L316-L335" target="_blank">sw.js:316</a></div>
         </div>
       </div>
 <pre class="rv" style="margin-top:20px"><span class="c">// sw.js — the router (simplified)</span>
@@ -469,28 +470,28 @@ self.addEventListener(<span class="s">'sync'</span>,     e =&gt; <span class="c"
         <div class="card c-lav rv">
           <h3>1 · Stale-While-Revalidate</h3>
           <p><code>/api/vessels</code> and <code>/api/devices</code> are served from cache, then silently re-fetched. The next load shows fresh data.</p>
-          <div class="refs"><a class="ref" data-ref="public/sw.js#L216-L254" target="_blank">sw.js:216-254</a></div>
+          <div class="refs"><a class="ref" data-ref="public/sw.js#L275-L313" target="_blank">sw.js:275-313</a></div>
         </div>
         <div class="card c-mint rv">
           <h3>2 · Network-First</h3>
           <p>Every successful <code>/api/inspections</code> response overwrites the cached one with <code>cache.put</code>.</p>
-          <div class="refs"><a class="ref" data-ref="public/sw.js#L257-L277" target="_blank">sw.js:257-277</a></div>
+          <div class="refs"><a class="ref" data-ref="public/sw.js#L316-L335" target="_blank">sw.js:316-335</a></div>
         </div>
         <div class="card c-sky rv">
           <h3>3 · Reconnect pull</h3>
-          <p>When a sync runs, the SW fetches vessels, devices and inspections with <code>no-store</code> and writes them into <code>fleetdeck-api-v3</code>. New devices appear without a reload.</p>
-          <div class="refs"><a class="ref" data-ref="public/sw.js#L112-L128" target="_blank">sw.js:112-128</a></div>
+          <p>When a sync runs, the SW fetches vessels, devices and inspections with <code>no-store</code> and writes them into <code>fleetdeck-api-v5</code>. New devices appear without a reload.</p>
+          <div class="refs"><a class="ref" data-ref="public/sw.js#L144-L162" target="_blank">sw.js:144-162</a></div>
         </div>
         <div class="card c-peach rv">
           <h3>4 · Version bump</h3>
           <p>Change <code>SW_VERSION</code> and the cache names change. On <code>activate</code> every cache not in the allowed set is deleted.</p>
           <div class="refs">
-            <a class="ref" data-ref="public/sw.js#L18-L20" target="_blank">sw.js:18-20</a>
-            <a class="ref" data-ref="public/sw.js#L54-L73" target="_blank">sw.js:54-73</a>
+            <a class="ref" data-ref="public/sw.js#L19-L21" target="_blank">sw.js:19-21</a>
+            <a class="ref" data-ref="public/sw.js#L86-L105" target="_blank">sw.js:86-105</a>
           </div>
         </div>
       </div>
-      <p class="note rv"><b>Gotcha to mention:</b> the shell files (<code>app.js</code>, <code>styles.css</code>…) are Cache-First. Only <code>index.html</code> is refreshed on navigation. Edited JS or CSS reaches users only after you bump <code>SW_VERSION</code>.</p>
+      <p class="note rv"><b>Gotcha to mention:</b> the shell, including <code>index.html</code>, <code>app.js</code>, and <code>styles.css</code>, is Cache-First from the current version's cache. Navigation does not refresh HTML in the background. Edited HTML, JS, or CSS reaches users only after you bump <code>SW_VERSION</code>.</p>
     </div>
   </section>
 
@@ -499,35 +500,30 @@ self.addEventListener(<span class="s">'sync'</span>,     e =&gt; <span class="c"
     <div class="inner">
       <span class="eyebrow rv">Updates</span>
       <h2 class="rv">Shipping a new service worker, safely</h2>
-      <p class="lead rv">The browser re-checks <code>sw.js</code> (and files it imports, like <code>db.js</code>) on navigation. A single changed byte starts an update.</p>
+      <p class="lead rv">Registration uses <code>updateViaCache: 'none'</code>, so each visit re-fetches <code>sw.js</code>. A single changed byte starts an update.</p>
       <div class="flow rv">
         <div class="step c-sky">New <code>sw.js</code> bytes<small>browser detects diff</small></div><span class="arrow">→</span>
-        <div class="step c-peach">install<small>new caches filled</small></div><span class="arrow">→</span>
-        <div class="step c-butter">waiting<small>old SW still serving</small></div><span class="arrow">→</span>
-        <div class="step c-rose">Update banner<small>user clicks Reload</small></div>
-      </div>
-      <div class="flow rv" style="margin-top:10px">
-        <div class="step c-rose"><code>SKIP_WAITING</code> message<small>postMessage to waiting SW</small></div><span class="arrow">→</span>
+        <div class="step c-peach">install<small>new caches, then <code>skipWaiting()</code></small></div><span class="arrow">→</span>
         <div class="step c-mint">activate<small>old caches deleted, clients.claim()</small></div><span class="arrow">→</span>
-        <div class="step c-lav"><code>controllerchange</code><small>page reloads on new version</small></div>
+        <div class="step c-lav"><code>controllerchange</code><small>page reloads on the new version</small></div>
       </div>
       <div class="grid g2">
         <div class="card rv">
-          <h3>Why wait for the user?</h3>
-          <p>Calling <code>skipWaiting()</code> silently could swap code under an open form and lose input. The app asks first. Note <code>install</code> in this repo does <b>not</b> call it.</p>
+          <h3>The banner is the fallback</h3>
+          <p><code>install</code> calls <code>skipWaiting()</code>, so a normal version bump activates immediately and the open page reloads. The “Reload &amp; Update” banner still appears only if a worker is left waiting.</p>
         </div>
         <div class="card rv">
           <h3>Demo it</h3>
           <ul class="ticks">
-            <li>Change <code>SW_VERSION</code> to <code>'v4'</code> and reload.</li>
-            <li>Banner appears. In Application → Service workers the new one is <b>waiting</b>.</li>
-            <li>Click <b>Reload &amp; Update</b>; Cache Storage now shows only <code>v4</code> caches.</li>
+            <li>Change <code>SW_VERSION</code> from <code>'v5'</code> to <code>'v6'</code> and reload.</li>
+            <li>The page reloads itself once the new worker activates.</li>
+            <li>Application → Cache Storage now shows only the <code>v6</code> shell and API caches.</li>
           </ul>
         </div>
       </div>
       <div class="refs rv">Refs:
-        <a class="ref" data-ref="public/app.js#L621-L670" target="_blank">app.js:621-670</a>
-        <a class="ref" data-ref="public/sw.js#L174-L186" target="_blank">sw.js:174-186</a>
+        <a class="ref" data-ref="public/app.js#L631-L680" target="_blank">app.js:631-680</a>
+        <a class="ref" data-ref="public/sw.js#L75-L105" target="_blank">sw.js:75-105</a>
         <a class="ref" data-ref="public/index.html#L50" target="_blank">index.html:50 (banner)</a>
       </div>
     </div>
@@ -549,6 +545,7 @@ self.addEventListener(<span class="s">'sync'</span>,     e =&gt; <span class="c"
         <div class="step c-lav">PUSH outbox<small>POST /api/inspections/sync</small></div><span class="arrow">→</span>
         <div class="step c-mint">PULL fresh data<small>into API cache</small></div><span class="arrow">→</span>
         <div class="step c-rose">Clear badge<small>update lastSyncTime</small></div><span class="arrow">→</span>
+        <div class="step c-butter">Notify<small>reconnect sync only</small></div><span class="arrow">→</span>
         <div class="step c-sky">BroadcastChannel<small>UI re-renders</small></div>
       </div>
       <div class="grid g3">
@@ -558,9 +555,9 @@ self.addEventListener(<span class="s">'sync'</span>,     e =&gt; <span class="c"
       </div>
       <div class="refs rv">Refs:
         <a class="ref" data-ref="public/db.js" target="_blank">db.js</a>
-        <a class="ref" data-ref="public/app.js#L362-L405" target="_blank">app.js:362-405</a>
-        <a class="ref" data-ref="public/sw.js#L77-L165" target="_blank">sw.js:77-165</a>
-        <a class="ref" data-ref="public/app.js#L454-L458" target="_blank">app.js:454 (online fallback)</a>
+        <a class="ref" data-ref="public/app.js#L367-L412" target="_blank">app.js:367-412</a>
+        <a class="ref" data-ref="public/sw.js#L110-L200" target="_blank">sw.js:110-200</a>
+        <a class="ref" data-ref="public/app.js#L460-L463" target="_blank">app.js:460 (online fallback)</a>
       </div>
     </div>
   </section>
@@ -573,21 +570,24 @@ self.addEventListener(<span class="s">'sync'</span>,     e =&gt; <span class="c"
       <table class="rv">
         <tr><th>Feature</th><th>How</th><th>In this repo</th><th>Support</th></tr>
         <tr><td>📲 Install + own window</td><td>manifest <code>display: standalone</code>, <code>beforeinstallprompt</code>, <code>appinstalled</code></td><td>
-          <a class="ref" data-ref="public/app.js#L563-L600" target="_blank">app.js:563-600</a></td><td>Chromium, Safari (add to dock/home)</td></tr>
+          <a class="ref" data-ref="public/app.js#L570-L607" target="_blank">app.js:570-607</a></td><td>Chromium, Safari (add to dock/home)</td></tr>
         <tr><td>🖱 Dock / taskbar shortcuts</td><td>manifest <code>shortcuts</code> → URL params</td><td>
           <a class="ref" data-ref="public/manifest.json#L39-L67" target="_blank">manifest.json:39</a>
-          <a class="ref" data-ref="public/app.js#L602-L619" target="_blank">app.js:602</a></td><td>Chromium desktop and Android</td></tr>
+          <a class="ref" data-ref="public/app.js#L609-L626" target="_blank">app.js:609</a></td><td>Chromium desktop and Android</td></tr>
         <tr><td>🔴 App icon badge</td><td><code>navigator.setAppBadge(n)</code> = queued count, also set from the SW</td><td>
           <a class="ref" data-ref="public/app.js#L87-L101" target="_blank">app.js:87</a>
-          <a class="ref" data-ref="public/sw.js#L134-L143" target="_blank">sw.js:134</a></td><td>Chromium, Safari (installed)</td></tr>
+          <a class="ref" data-ref="public/sw.js#L166-L175" target="_blank">sw.js:166</a></td><td>Chromium, Safari (installed)</td></tr>
+        <tr><td>🔔 Sync notification</td><td><code>showNotification()</code> after a successful reconnect sync</td><td>
+          <a class="ref" data-ref="public/sw.js#L50-L72" target="_blank">sw.js:50</a>
+          <a class="ref" data-ref="public/app.js#L353-L356" target="_blank">app.js:353</a></td><td>Chromium; installed PWAs on iOS 16.4+</td></tr>
         <tr><td>💾 Persistent storage</td><td><code>navigator.storage.persist()</code> / <code>estimate()</code></td><td>
-          <a class="ref" data-ref="public/app.js#L672-L705" target="_blank">app.js:672-705</a></td><td>Most browsers</td></tr>
-        <tr><td>📍 Geolocation</td><td><code>getCurrentPosition</code> stamps ship coordinates</td><td>
-          <a class="ref" data-ref="public/app.js#L707-L754" target="_blank">app.js:707-754</a></td><td>All; needs permission</td></tr>
+          <a class="ref" data-ref="public/app.js#L689-L734" target="_blank">app.js:689-734</a></td><td>Most browsers</td></tr>
+        <tr><td>📍 Geolocation</td><td><code>getCurrentPosition</code> stamps ship coordinates; <code>maximumAge: 0</code> so each click reads a new fix</td><td>
+          <a class="ref" data-ref="public/app.js#L736-L766" target="_blank">app.js:736-766</a></td><td>All; needs permission</td></tr>
         <tr><td>🔄 Background Sync</td><td>SW <code>sync</code> event runs when the OS reports connectivity</td><td>
-          <a class="ref" data-ref="public/sw.js#L167-L171" target="_blank">sw.js:167</a></td><td>Chromium only</td></tr>
+          <a class="ref" data-ref="public/sw.js#L203-L207" target="_blank">sw.js:203</a></td><td>Chromium only</td></tr>
       </table>
-      <p class="note info rv">Tip: DevTools → More tools → <b>Sensors</b> lets you spoof ocean coordinates for the geolocation demo. Application → Service workers has a <b>Sync</b> test box.</p>
+      <p class="note info rv">Tip: DevTools → More tools → <b>Sensors</b> spoofs coordinates, and the next Stamp Ship GPS click uses that new fix. If Location is blocked, the form tells you to allow it for <code>localhost:3000</code>. Application → Service workers has a <b>Sync</b> test box.</p>
     </div>
   </section>
 
@@ -595,51 +595,51 @@ self.addEventListener(<span class="s">'sync'</span>,     e =&gt; <span class="c"
   <section class="slide" data-title="Notifications">
     <div class="inner">
       <span class="eyebrow rv">Notifications</span>
-      <h2 class="rv">Notifications: not in this repo yet</h2>
-      <p class="lead rv">The repo has no <code>Notification</code> or <code>push</code> code today. The service worker is already the right place for it. Here is what it would take.</p>
+      <h2 class="rv">A local notification when reconnect sync finishes</h2>
+      <p class="lead rv">Coming back online runs the sync in the service worker. If notification permission is granted, that worker shows one system notification. Remote push is not in this repo.</p>
       <div class="grid g2">
         <div>
           <div class="card c-lav rv">
-            <h3>Two kinds</h3>
+            <h3>When it fires</h3>
             <ul class="ticks">
-              <li><b>Local</b>: the SW calls <code>showNotification()</code> itself (e.g. at the end of a sync: "3 inspections uploaded").</li>
-              <li><b>Push</b>: a server sends a message even when the app is closed; needs a push subscription and VAPID keys.</li>
+              <li>Background Sync, or the page <code>online</code> event, completes a sync with the server.</li>
+              <li>Queued inspections: “N inspections synced with the server.”</li>
+              <li>Empty outbox: “Back online. Vessel and inspection data is up to date.”</li>
+              <li>Sync / Refresh does not notify. A failed sync does not either.</li>
             </ul>
           </div>
           <div class="card c-peach rv" style="margin-top:14px">
-            <h3>Requirements</h3>
+            <h3>Permission</h3>
             <ul class="ticks warn">
-              <li>User permission, ideally asked after a click, not on load.</li>
-              <li>HTTPS in production (<code>localhost</code> is fine to test).</li>
+              <li>Asked on the first <b>Save Inspection</b> click, not on page load.</li>
+              <li>Until the user allows it, the page still updates and no system notification is shown.</li>
+              <li>Clicking the notification focuses the open window, or opens <code>/</code>.</li>
               <li>iOS/iPadOS 16.4+: only for apps added to the Home Screen.</li>
-              <li>A push server (e.g. the <code>web-push</code> package) for remote push.</li>
             </ul>
           </div>
         </div>
-<pre class="rv"><span class="c">// page — ask once, after a user gesture</span>
-<span class="k">const</span> perm = <span class="k">await</span> Notification.requestPermission();
+<pre class="rv"><span class="c">// app.js — first Save Inspection, while the click is still a user gesture</span>
+<span class="k">if</span> (Notification.permission === <span class="s">'default'</span>) Notification.requestPermission();
 
-<span class="c">// sw.js — local notification after sync</span>
-self.registration.showNotification(<span class="s">'FleetDeck'</span>, {
-  body: <span class="s">`${n} inspections synced`</span>,
+<span class="c">// sw.js — only BackgroundSync and Reconnect</span>
+<span class="k">await</span> self.registration.showNotification(<span class="s">'FleetDeck Check'</span>, {
+  body, <span class="c">// count, or "up to date"</span>
   icon: <span class="s">'/icons/icon-192.png'</span>,
-  badge: <span class="s">'/icons/icon-192.png'</span>,
+  tag: <span class="s">'fleetdeck-sync'</span>,
+  renotify: <span class="k">true</span>,
   data: { url: <span class="s">'/'</span> }
 });
 
-<span class="c">// sw.js — remote push + click handling</span>
-self.addEventListener(<span class="s">'push'</span>, e =&gt; {
-  <span class="k">const</span> d = e.data.json();
-  e.waitUntil(registration.showNotification(d.title, d));
-});
 self.addEventListener(<span class="s">'notificationclick'</span>, e =&gt; {
   e.notification.close();
-  e.waitUntil(clients.openWindow(e.notification.data.url));
+  <span class="c">/* focus an open client, or clients.openWindow('/') */</span>
 });</pre>
       </div>
-      <div class="refs rv">Natural hook in the repo:
-        <a class="ref" data-ref="public/sw.js#L145-L163" target="_blank">sw.js:145-163 (end of performBidirectionalSync)</a>
-        <span class="pill p-butter">proposal, not implemented</span>
+      <div class="refs rv">Refs:
+        <a class="ref" data-ref="public/app.js#L353-L356" target="_blank">app.js:353 (permission)</a>
+        <a class="ref" data-ref="public/sw.js#L46-L72" target="_blank">sw.js:46-72 (show)</a>
+        <a class="ref" data-ref="public/sw.js#L180-L182" target="_blank">sw.js:180 (after sync)</a>
+        <a class="ref" data-ref="public/sw.js#L225-L245" target="_blank">sw.js:225 (click)</a>
       </div>
     </div>
   </section>
@@ -664,12 +664,12 @@ self.addEventListener(<span class="s">'notificationclick'</span>, e =&gt; {
             <li>Tick <b>Offline</b>, reload: app still works.</li>
             <li>Log an inspection: <b>Queued (Offline)</b>, dock badge shows 1, IndexedDB has a row.</li>
             <li>Edit <code>data/db.json</code>, add a device, go back online.</li>
-            <li>Sync fires: queue clears, badge clears, new device appears.</li>
+            <li>Sync fires: queue clears, badge clears, new device appears, and a system notification shows if permission was allowed.</li>
             <li><b>Install</b> the app; right-click the icon for shortcuts.</li>
           </ol>
         </div>
       </div>
-      <p class="note rv">Bonus: bump <code>SW_VERSION</code> to show the update banner and old caches being deleted.</p>
+      <p class="note rv">Bonus: bump <code>SW_VERSION</code> past <code>v5</code>. The page reloads onto the new caches, and the previous shell and API caches are deleted.</p>
     </div>
   </section>
 
@@ -686,12 +686,34 @@ self.addEventListener(<span class="s">'notificationclick'</span>, e =&gt; {
       <table class="rv">
         <tr><th>Quick reference</th><th>File</th></tr>
         <tr><td>Install metadata, icons, shortcuts</td><td><a class="ref" data-ref="public/manifest.json" target="_blank">public/manifest.json</a></td></tr>
-        <tr><td>Lifecycle, caches, strategies, sync, badge</td><td><a class="ref" data-ref="public/sw.js" target="_blank">public/sw.js</a></td></tr>
+        <tr><td>Lifecycle, caches, strategies, sync, badge, notification</td><td><a class="ref" data-ref="public/sw.js" target="_blank">public/sw.js</a></td></tr>
         <tr><td>Registration, update banner, install prompt, OS APIs</td><td><a class="ref" data-ref="public/app.js" target="_blank">public/app.js</a></td></tr>
         <tr><td>Offline outbox (shared by page and SW)</td><td><a class="ref" data-ref="public/db.js" target="_blank">public/db.js</a></td></tr>
         <tr><td>Server, headers, optional HTTPS</td><td><a class="ref" data-ref="server.js" target="_blank">server.js</a></td></tr>
       </table>
       <p class="lead rv" style="text-align:center;margin-inline:auto">Questions?</p>
+    </div>
+  </section>
+
+  <!-- 17. Q&A -->
+  <section class="slide" data-title="Q&amp;A">
+    <div class="inner">
+      <span class="eyebrow rv">Q&amp;A</span>
+      <h2 class="rv">Questions that come up</h2>
+      <div class="grid" style="margin-top:18px">
+        <div class="card c-sky rv">
+          <h3>Can an app have more than one service worker?</h3>
+          <p>An origin can register several, but only if each one has a different <code>scope</code>. A page is controlled by one worker: the registration with the most specific scope that covers that URL. Registering a second script on the same scope replaces the first. The two do not run side by side, and they do not share one cache.</p>
+        </div>
+        <div class="card c-peach rv">
+          <h3>Do production apps keep a hand-written <code>SW_VERSION</code>?</h3>
+          <p>Usually no. <code>v5</code> in this repo is a teaching stand-in. A production build hashes each precached file and writes that list into <code>sw.js</code>, so a changed file changes the worker automatically. API and image caches are separate and expire by age or count. They are not wiped on every frontend release.</p>
+        </div>
+        <div class="card c-mint rv">
+          <h3>What if the <code>&lt;link rel="manifest"&gt;</code> tag is removed?</h3>
+          <p>The site keeps loading. New installs stop, because the browser no longer sees an installable manifest. An app that is already installed does not crash: the browser keeps the manifest it saved at install time, and the service worker is independent of that tag. Later manifest checks can go stale, so the icon, shortcuts, and standalone window stop updating. Removing the tag does not uninstall the app. The user still removes it from the Dock, home screen, or browser app list.</p>
+        </div>
+      </div>
     </div>
   </section>
 

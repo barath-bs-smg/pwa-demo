@@ -6,6 +6,7 @@
  *     1. Pushes queued offline inspections from IndexedDB 'outbox' -> POST /api/inspections/sync
  *     2. Pulls fresh /api/vessels, /api/devices, and /api/inspections into API_CACHE
  *     3. Persists lastSyncTime in IndexedDB 'meta' and notifies UI via BroadcastChannel
+ *     4. Shows a system notification when a reconnect sync with the server succeeds
  */
 importScripts('/db.js');
 const {
@@ -15,7 +16,7 @@ const {
   setMeta,
 } = self.FleetDeckDB;
 
-const SW_VERSION = 'v3';
+const SW_VERSION = 'v5';
 const SHELL_CACHE = `fleetdeck-shell-${SW_VERSION}`;
 const API_CACHE = `fleetdeck-api-${SW_VERSION}`;
 const SYNC_TAG = 'sync-inspections';
@@ -42,11 +43,42 @@ function broadcastSyncEvent(payload) {
   }
 }
 
-// 1. INSTALL — Pre-cache the static App Shell
+function shouldNotifyAfterSync(triggerSource) {
+  return triggerSource === 'BackgroundSync' || triggerSource === 'Reconnect';
+}
+
+async function showSyncNotification(pushedCount) {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
+    return;
+  }
+
+  const body =
+    pushedCount > 0
+      ? `${pushedCount} inspection${pushedCount === 1 ? '' : 's'} synced with the server.`
+      : 'Back online. Vessel and inspection data is up to date with the server.';
+
+  try {
+    await self.registration.showNotification('FleetDeck Check', {
+      body,
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: 'fleetdeck-sync',
+      renotify: true,
+      data: { url: '/' },
+    });
+  } catch (err) {
+    console.warn(`[SW ${SW_VERSION}] Sync notification failed:`, err.message);
+  }
+}
+
+// 1. INSTALL — Pre-cache the static App Shell atomically & activate immediately
 self.addEventListener('install', (event) => {
   console.log(`[SW ${SW_VERSION}] Installing & pre-caching App Shell...`);
   event.waitUntil(
-    caches.open(SHELL_CACHE).then((cache) => cache.addAll(APP_SHELL_ASSETS))
+    caches
+      .open(SHELL_CACHE)
+      .then((cache) => cache.addAll(APP_SHELL_ASSETS))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -145,6 +177,10 @@ async function performBidirectionalSync(triggerSource = 'sync') {
       `[SW ${SW_VERSION}] Bidirectional sync complete (pushed ${pushedCount}, refreshed devices & inspections).`
     );
 
+    if (shouldNotifyAfterSync(triggerSource)) {
+      await showSyncNotification(pushedCount);
+    }
+
     broadcastSyncEvent({
       type: 'SYNC_COMPLETED',
       pushedCount,
@@ -181,8 +217,31 @@ self.addEventListener('message', (event) => {
   }
 
   if (event.data.type === 'RUN_RECONNECT_SYNC') {
-    event.waitUntil(performBidirectionalSync('OnlineEvent').catch(() => {}));
+    const source = event.data.notify ? 'Reconnect' : 'ManualRefresh';
+    event.waitUntil(performBidirectionalSync(source).catch(() => {}));
   }
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = new URL(event.notification.data?.url || '/', self.location.origin).href;
+
+  event.waitUntil(
+    (async () => {
+      const windowClients = await self.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+      });
+      const existing = windowClients.find((client) => client.url.startsWith(self.location.origin));
+      if (existing && 'focus' in existing) {
+        return existing.focus();
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
+    })()
+  );
 });
 
 function normalizedCacheKey(request) {
@@ -283,17 +342,13 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
+  // Serve index.html strictly from the current SW_VERSION's SHELL_CACHE so HTML and app.js never skew across versions
   if (request.mode === 'navigate') {
     event.respondWith(
       (async () => {
         const cache = await caches.open(SHELL_CACHE);
         const cachedIndex = (await cache.match('/index.html')) || (await cache.match('/'));
         if (cachedIndex) {
-          event.waitUntil(
-            fetch('/index.html')
-              .then((res) => (res.ok ? cache.put('/index.html', res) : undefined))
-              .catch(() => {})
-          );
           return cachedIndex;
         }
         return fetch(request);

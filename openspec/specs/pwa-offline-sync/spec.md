@@ -21,8 +21,12 @@ The system SHALL provide a valid `manifest.json` with standalone display mode, m
 The Service Worker (`sw.js`) SHALL implement distinct, inspectable caching strategies tailored to asset volatility and manage cache cleanup and controlled client updates on version changes.
 
 #### Scenario: Static App Shell and Fault Reference use Cache-First
-- **WHEN** the app requests shell assets (`/`, `/styles.css`, `/app.js`, `/db.js`, icons) or `/api/reference-codes`
+- **WHEN** the app requests shell assets (`/`, `/index.html`, `/styles.css`, `/app.js`, `/db.js`, icons) or `/api/reference-codes`
 - **THEN** `sw.js` serves cached responses immediately via **Cache-First** and only falls back to the network on a cache miss
+
+#### Scenario: Navigation stays on the current shell version
+- **WHEN** the user navigates while a service worker is controlling the page
+- **THEN** `index.html` is served from the current `SW_VERSION` shell cache and is not refreshed from the network in the background, so the HTML and `app.js` stay from the same version
 
 #### Scenario: Vessel and Device Catalog uses Stale-While-Revalidate
 - **WHEN** the app requests `/api/vessels` or `/api/devices` during normal navigation
@@ -34,7 +38,8 @@ The Service Worker (`sw.js`) SHALL implement distinct, inspectable caching strat
 
 #### Scenario: Service Worker version upgrade
 - **WHEN** a new `sw.js` version installs while an older version controls the page
-- **THEN** the UI shows an update banner allowing the user to trigger `skipWaiting()` and reload cleanly while purging obsolete caches on `activate`
+- **THEN** `install` precaches the new shell and calls `skipWaiting()`, `activate` deletes every cache that is not the new shell or API cache, and the open page reloads on `controllerchange`
+- **AND** the update banner is shown only when a worker is left in the waiting state, where Reload & Update posts `SKIP_WAITING`
 
 ### Requirement: Offline Inspection Queue (`IndexedDB`) and Bidirectional Reconnect Sync
 The system SHALL store inspections submitted while offline in `IndexedDB` and, when connectivity is restored, automatically push queued inspections via `Background Sync` (with an `online` event fallback) AND pull the latest device list and inspections from the server.
@@ -47,6 +52,12 @@ The system SHALL store inspections submitted while offline in `IndexedDB` and, w
 - **GIVEN** queued inspections exist in `IndexedDB` and a new device was added to `data/db.json` while the client was offline
 - **WHEN** network connectivity returns
 - **THEN** queued inspections are `POST`ed to `/api/inspections/sync` and cleared from `outbox`, fresh `/api/devices` and `/api/inspections` payloads are fetched from the network (updating Service Worker caches and rendering the newly added device and `Synced` badges in the UI), and **Last Sync Time** updates to the current timestamp
+
+#### Scenario: System notification after a reconnect sync
+- **GIVEN** the user has granted notification permission
+- **WHEN** a Background Sync or the page `online` fallback finishes a successful sync with the server
+- **THEN** the service worker shows one notification: the pushed inspection count when the outbox was not empty, otherwise that vessel and inspection data is up to date
+- **AND** a manual Sync / Refresh does not show that notification, and clicking the notification focuses an open FleetDeck window or opens `/`
 
 ### Requirement: Web and Hardware Platform APIs
 The system SHALL integrate **App Badging**, **Storage Manager** (`persist` + `estimate`), and **Geolocation** with graceful feature detection.
@@ -61,4 +72,5 @@ The system SHALL integrate **App Badging**, **Storage Manager** (`persist` + `es
 
 #### Scenario: Stamping ship GPS position on an inspection
 - **WHEN** the user clicks `Stamp Ship GPS` on the inspection form
-- **THEN** `navigator.geolocation.getCurrentPosition()` populates latitude and longitude on the form so they are stored and displayed with the inspection record
+- **THEN** `navigator.geolocation.getCurrentPosition()` is called with `maximumAge: 0` so a previous fix is not reused, and the latitude and longitude populate the form so they are stored and displayed with the inspection record
+- **AND** a permission denial tells the user to allow Location for this origin and click Stamp Ship GPS again

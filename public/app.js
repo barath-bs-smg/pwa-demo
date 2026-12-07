@@ -57,7 +57,7 @@ function formatDateTime(isoString) {
   if (!isoString) return 'Never';
   const date = new Date(isoString);
   if (Number.isNaN(date.getTime())) return 'Never';
-  return date.toLocaleString([], {
+  return date.toLocaleString('en-US', {
     month: 'short',
     day: '2-digit',
     hour: '2-digit',
@@ -350,6 +350,11 @@ async function fetchAllData({ forceNetwork = false } = {}) {
   return { previousDeviceCount, newDeviceCount: state.devices.length };
 }
 
+function requestSyncNotificationPermission() {
+  if (!('Notification' in window) || Notification.permission !== 'default') return;
+  Notification.requestPermission().catch(() => {});
+}
+
 function showFeedback(message, isError = false) {
   els.formFeedback.textContent = message;
   els.formFeedback.className = isError ? 'form-feedback error' : 'form-feedback';
@@ -383,7 +388,7 @@ async function triggerReconnectSync() {
   await registerBackgroundSync();
 
   if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-    navigator.serviceWorker.controller.postMessage({ type: 'RUN_RECONNECT_SYNC' });
+    navigator.serviceWorker.controller.postMessage({ type: 'RUN_RECONNECT_SYNC', notify: true });
     return;
   }
 
@@ -399,8 +404,8 @@ async function queueInspectionOffline(payload, device) {
 
   showFeedback(
     bgSyncRegistered
-      ? `Saved ${device.code} to IndexedDB outbox — Background Sync ('${SYNC_TAG}') will push & refresh devices when online!`
-      : `Saved ${device.code} to IndexedDB outbox — will sync automatically when back online.`
+      ? `Saved ${device.code} to IndexedDB outbox — Background Sync ('${SYNC_TAG}') will push when online, then notify you.`
+      : `Saved ${device.code} to IndexedDB outbox — it will sync and notify you when back online.`
   );
 }
 
@@ -515,6 +520,8 @@ els.inspectionForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const device = getSelectedDevice();
   if (!device) return;
+
+  requestSyncNotificationPermission();
 
   const payload = {
     clientId: crypto.randomUUID(),
@@ -648,7 +655,10 @@ async function registerServiceWorker() {
   });
 
   try {
-    const registration = await navigator.serviceWorker.register('/sw.js');
+    const registration = await navigator.serviceWorker.register('/sw.js', {
+      updateViaCache: 'none',
+    });
+    registration.update().catch(() => {});
 
     if (registration.waiting) {
       promptServiceWorkerUpdate(registration.waiting);
@@ -744,12 +754,14 @@ els.gpsBtn.addEventListener('click', () => {
     (err) => {
       els.gpsBtn.disabled = false;
       renderStampedGps();
-      showFeedback(
-        `GPS unavailable (${err.message}). Tip: spoof ocean coordinates in DevTools -> More tools -> Sensors!`,
-        true
-      );
+      const hint =
+        err.code === 1
+          ? 'Allow Location permission for localhost:3000 in the address bar icon, then click Stamp Ship GPS again.'
+          : 'Tip: set a location in DevTools -> More tools -> Sensors.';
+      showFeedback(`GPS unavailable (${err.message}). ${hint}`, true);
     },
-    { enableHighAccuracy: true, timeout: 8000, maximumAge: 60_000 }
+    // maximumAge: 0 ensures switching cities in DevTools -> Sensors updates immediately on click
+    { enableHighAccuracy: false, timeout: 10000, maximumAge: 0 }
   );
 });
 
