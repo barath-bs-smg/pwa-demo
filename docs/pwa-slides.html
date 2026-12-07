@@ -160,23 +160,18 @@
   .nav { position: fixed; z-index: 30; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px;
     padding: 8px 12px; border-radius: 99px; background: rgba(255, 255, 255, 0.82); backdrop-filter: blur(12px);
     box-shadow: 0 10px 30px -10px rgba(90, 80, 160, 0.35); max-width: calc(100vw - 24px); }
-  .nav button { width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer; background: var(--lav); color: #6a58c9; font-size: 1.1rem; font-weight: 800; transition: transform 0.2s, background 0.2s; }
+  .nav button { width: 40px; height: 40px; flex: 0 0 auto; border-radius: 50%; border: 0; cursor: pointer; background: var(--lav); color: #6a58c9; font-size: 1.1rem; font-weight: 800; transition: transform 0.2s, background 0.2s, color 0.2s; }
   .nav button:hover { background: var(--lav-d); color: #fff; transform: scale(1.08); }
   .nav button:disabled { opacity: 0.35; cursor: default; transform: none; background: var(--lav); color: #6a58c9; }
-  .dots { display: flex; gap: 6px; align-items: center; }
-  .dot { width: 8px; height: 8px; border-radius: 99px; background: var(--lav); border: 0; padding: 0; cursor: pointer; transition: width 0.35s var(--ease), background 0.3s; }
-  .dot:hover { background: var(--lav-d); }
-  .dot.on { width: 26px; background: var(--lav-d); }
-  .count {
-    flex: 0 0 auto; min-width: 78px; padding: 8px 14px; border-radius: 99px;
-    background: var(--lav); color: #5a49b8; font-size: 0.95rem; font-weight: 800;
-    letter-spacing: 0.02em; text-align: center; line-height: 1;
+  .dots { display: flex; gap: 6px; align-items: center; overflow-x: auto; max-width: min(720px, calc(100vw - 130px)); scrollbar-width: none; }
+  .dots::-webkit-scrollbar { display: none; }
+  .nav button.dot {
+    width: 32px; height: 32px; padding: 0; border-radius: 50%;
+    font-size: 0.78rem; line-height: 1; letter-spacing: 0;
+    background: var(--lav); color: #6a58c9;
   }
-  .count small { display: block; margin-top: 3px; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.75; }
-
-  @media (max-width: 700px) {
-    .dots { display: none; }
-  }
+  .nav button.dot:hover { background: #d9cffc; color: #5a49b8; transform: none; }
+  .nav button.dot.on { background: var(--lav-d); color: #fff; }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
     .rv { opacity: 1; transform: none; }
@@ -704,7 +699,6 @@ self.addEventListener(<span class="s">'notificationclick'</span>, e =&gt; {
 
 <nav class="nav" aria-label="Slide navigation">
   <button id="prev" aria-label="Previous slide">‹</button>
-  <span class="count" id="count" aria-live="polite">1 / 16<small>page</small></span>
   <div class="dots" id="dots"></div>
   <button id="next" aria-label="Next slide">›</button>
 </nav>
@@ -719,7 +713,6 @@ self.addEventListener(<span class="s">'notificationclick'</span>, e =&gt; {
 
   var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
   var dotsEl = document.getElementById('dots');
-  var countEl = document.getElementById('count');
   var progress = document.getElementById('progress');
   var prev = document.getElementById('prev');
   var next = document.getElementById('next');
@@ -729,8 +722,9 @@ self.addEventListener(<span class="s">'notificationclick'</span>, e =&gt; {
     slide.querySelectorAll('.rv').forEach(function (el, i) { el.style.setProperty('--i', i); });
     var dot = document.createElement('button');
     dot.className = 'dot';
+    dot.textContent = String(idx + 1);
     dot.title = slide.dataset.title || 'Slide ' + (idx + 1);
-    dot.setAttribute('aria-label', dot.title);
+    dot.setAttribute('aria-label', 'Page ' + (idx + 1) + ', ' + dot.title);
     dot.addEventListener('click', function () { go(idx); });
     dotsEl.appendChild(dot);
   });
@@ -744,9 +738,15 @@ self.addEventListener(<span class="s">'notificationclick'</span>, e =&gt; {
       s.setAttribute('aria-hidden', i === n ? 'false' : 'true');
     });
     slides[n].scrollTop = 0;
-    Array.prototype.forEach.call(dotsEl.children, function (d, i) { d.classList.toggle('on', i === n); });
-    countEl.innerHTML = (n + 1) + ' / ' + slides.length + '<small>page</small>';
-    countEl.setAttribute('aria-label', 'Page ' + (n + 1) + ' of ' + slides.length);
+    Array.prototype.forEach.call(dotsEl.children, function (d, i) {
+      var on = i === n;
+      d.classList.toggle('on', on);
+      d.setAttribute('aria-current', on ? 'page' : 'false');
+    });
+    var activeDot = dotsEl.children[n];
+    if (activeDot) {
+      dotsEl.scrollTo({ left: activeDot.offsetLeft - (dotsEl.clientWidth - activeDot.offsetWidth) / 2, behavior: 'smooth' });
+    }
     progress.style.width = ((n + 1) / slides.length * 100) + '%';
     prev.disabled = n === 0;
     next.disabled = n === slides.length - 1;
