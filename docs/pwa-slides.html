@@ -167,7 +167,12 @@
   .dot { width: 8px; height: 8px; border-radius: 99px; background: var(--lav); border: 0; padding: 0; cursor: pointer; transition: width 0.35s var(--ease), background 0.3s; }
   .dot:hover { background: var(--lav-d); }
   .dot.on { width: 26px; background: var(--lav-d); }
-  .count { font-size: 0.8rem; font-weight: 700; color: var(--ink-soft); min-width: 46px; text-align: center; }
+  .count {
+    flex: 0 0 auto; min-width: 78px; padding: 8px 14px; border-radius: 99px;
+    background: var(--lav); color: #5a49b8; font-size: 0.95rem; font-weight: 800;
+    letter-spacing: 0.02em; text-align: center; line-height: 1;
+  }
+  .count small { display: block; margin-top: 3px; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.75; }
 
   @media (max-width: 700px) {
     .dots { display: none; }
@@ -699,8 +704,8 @@ self.addEventListener(<span class="s">'notificationclick'</span>, e =&gt; {
 
 <nav class="nav" aria-label="Slide navigation">
   <button id="prev" aria-label="Previous slide">‹</button>
+  <span class="count" id="count" aria-live="polite">1 / 16<small>page</small></span>
   <div class="dots" id="dots"></div>
-  <span class="count" id="count"></span>
   <button id="next" aria-label="Next slide">›</button>
 </nav>
 
@@ -740,7 +745,8 @@ self.addEventListener(<span class="s">'notificationclick'</span>, e =&gt; {
     });
     slides[n].scrollTop = 0;
     Array.prototype.forEach.call(dotsEl.children, function (d, i) { d.classList.toggle('on', i === n); });
-    countEl.textContent = (n + 1) + ' / ' + slides.length;
+    countEl.innerHTML = (n + 1) + ' / ' + slides.length + '<small>page</small>';
+    countEl.setAttribute('aria-label', 'Page ' + (n + 1) + ' of ' + slides.length);
     progress.style.width = ((n + 1) / slides.length * 100) + '%';
     prev.disabled = n === 0;
     next.disabled = n === slides.length - 1;
