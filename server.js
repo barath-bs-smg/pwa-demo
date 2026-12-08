@@ -87,6 +87,10 @@ function normalizeInspection(input, db, nowIso) {
 async function handleApi(req, res, url) {
   const nowIso = new Date().toISOString();
 
+  if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/ping') {
+    return sendJson(res, 200, { ok: true, serverTime: nowIso });
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/vessels') {
     const db = readDb();
     return sendJson(res, 200, { vessels: db.vessels, serverTime: nowIso });

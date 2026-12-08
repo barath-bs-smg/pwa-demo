@@ -18,6 +18,7 @@ const state = {
   selectedImo: '',
   selectedDeviceId: '',
   filterSelectedDeviceOnly: false,
+  isOnline: navigator.onLine,
   syncing: false,
   stampedGps: null,
 };
@@ -72,9 +73,45 @@ function updateNetworkIndicator() {
     els.networkBadge.className = 'pill pill-online';
     return;
   }
-  const online = navigator.onLine;
+  const online = state.isOnline;
   els.networkBadge.textContent = online ? 'Online' : 'Offline';
   els.networkBadge.className = `pill ${online ? 'pill-online' : 'pill-offline'}`;
+}
+
+/**
+ * Real network reachability probe (bypasses Service Worker cache).
+ *
+ * Why needed? In Chromium, reloading a Service-Worker-controlled page while
+ * DevTools Network is set to "Offline" resets `navigator.onLine` to `true`
+ * (from the host OS Wi-Fi state) even though network fetches are still blocked!
+ * Probing the server also catches real maritime "Lie-Fi" (Wi-Fi up, satellite link down).
+ */
+async function verifyConnectivity() {
+  if (!navigator.onLine) {
+    state.isOnline = false;
+    updateNetworkIndicator();
+    return false;
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 3000);
+
+  try {
+    const res = await fetch('/api/vessels', {
+      method: 'GET',
+      cache: 'no-store',
+      headers: { 'X-Connectivity-Probe': '1' },
+      signal: controller.signal,
+    });
+    state.isOnline = res.ok;
+  } catch {
+    state.isOnline = false;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+
+  updateNetworkIndicator();
+  return state.isOnline;
 }
 
 function formatCoordinates(gps) {
@@ -339,7 +376,14 @@ async function fetchAllData({ forceNetwork = false } = {}) {
   state.referenceCodes = codesData.codes;
   await refreshOutboxState();
 
-  if (navigator.onLine) {
+  const servedFromCacheFallback =
+    inspectionsRes.headers.get('X-PWA-Source') === 'cache-fallback';
+  if (servedFromCacheFallback) {
+    state.isOnline = false;
+    updateNetworkIndicator();
+  }
+
+  if (state.isOnline && !servedFromCacheFallback) {
     await persistLastSyncTime(
       inspectionsData.serverTime || devicesData.serverTime || new Date().toISOString()
     );
@@ -383,7 +427,8 @@ async function registerBackgroundSync() {
  * Falls back to direct client sync if no controller is active yet.
  */
 async function triggerReconnectSync() {
-  if (!navigator.onLine) return;
+  const online = await verifyConnectivity();
+  if (!online) return;
 
   await registerBackgroundSync();
 
@@ -424,6 +469,7 @@ if ('BroadcastChannel' in window) {
 
     if (msg.type === 'SYNC_COMPLETED') {
       state.syncing = false;
+      state.isOnline = true;
       updateNetworkIndicator();
 
       const prevDeviceIds = new Set(state.devices.map((d) => d.id));
@@ -457,12 +503,15 @@ if ('BroadcastChannel' in window) {
 }
 
 // Network & UI Event Listeners
-window.addEventListener('online', () => {
-  updateNetworkIndicator();
-  triggerReconnectSync();
+window.addEventListener('online', async () => {
+  const online = await verifyConnectivity();
+  if (online) {
+    triggerReconnectSync();
+  }
 });
 
 window.addEventListener('offline', () => {
+  state.isOnline = false;
   state.syncing = false;
   updateNetworkIndicator();
 });
@@ -498,7 +547,8 @@ els.filterSelectedDevice.addEventListener('change', (e) => {
 });
 
 els.refreshBtn.addEventListener('click', async () => {
-  if (!navigator.onLine) {
+  const online = await verifyConnectivity();
+  if (!online) {
     await fetchAllData();
     showFeedback('Offline mode — showing cached devices & IndexedDB queued inspections.');
     return;
@@ -543,7 +593,7 @@ els.inspectionForm.addEventListener('submit', async (e) => {
   clearStampedGps();
 
   // Offline-first: immediately store in IndexedDB outbox when offline
-  if (!navigator.onLine) {
+  if (!state.isOnline) {
     await queueInspectionOffline(payload, device);
     return;
   }
@@ -563,6 +613,8 @@ els.inspectionForm.addEventListener('submit', async (e) => {
     renderAll();
   } catch (err) {
     // Graceful fallback if network drops mid-request!
+    state.isOnline = false;
+    updateNetworkIndicator();
     await queueInspectionOffline(payload, device);
   }
 });
@@ -767,16 +819,17 @@ els.gpsBtn.addEventListener('click', () => {
 
 // Initialize Stage 1–5
 updateNetworkIndicator();
+verifyConnectivity();
 updateStandaloneBadge();
 loadPersistedLastSyncTime();
 updateStorageIndicator();
 registerServiceWorker();
 refreshOutboxState().then(() => {
   fetchAllData()
-    .then(() => {
+    .then(async () => {
       applyManifestShortcutParams();
       // If user reopened the app online while items were still queued in IndexedDB, sync them!
-      if (navigator.onLine && state.outbox.length > 0) {
+      if (state.outbox.length > 0 && (await verifyConnectivity())) {
         triggerReconnectSync();
       }
     })

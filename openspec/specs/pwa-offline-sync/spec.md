@@ -3,12 +3,12 @@
 ## Requirements
 
 ### Requirement: Same-App Offline Experience with Connectivity and Last Sync Indicators
-The system SHALL render the exact same application interface when offline (including across full browser reloads) and prominently display live connectivity status (`Online` vs. `Offline`) alongside a persisted **Last Sync Time**.
+The system SHALL render the exact same application interface when offline (including across full browser reloads) and prominently display live connectivity status (`Online` vs. `Offline`) alongside a persisted **Last Sync Time** formatted in `'en-US'`.
 
 #### Scenario: User reloads the app while offline
 - **GIVEN** the app has been opened online at least once after Service Worker activation
 - **WHEN** the browser goes offline and the user reloads the page
-- **THEN** the full app UI loads from the Service Worker cache, displays cached IMO vessels, devices, and inspections, switches the status indicator to `Offline`, and displays the last successful sync timestamp
+- **THEN** the full app UI loads from the Service Worker cache, displays cached IMO vessels, devices, and inspections, verifies real server reachability via an uncached probe (`X-Connectivity-Probe: 1` / `/api/ping` bypassed by `sw.js`) plus `X-PWA-Source: cache-fallback` headers so the status indicator remains `Offline` even if `navigator.onLine` resets to `true`, and preserves the last successful online sync timestamp
 
 ### Requirement: Installable Web App Manifest and Shortcuts
 The system SHALL provide a valid `manifest.json` with standalone display mode, maritime icons, an in-app install trigger (`beforeinstallprompt`), and quick-action shortcuts.
@@ -34,7 +34,8 @@ The Service Worker (`sw.js`) SHALL implement distinct, inspectable caching strat
 
 #### Scenario: Live Inspections use Network-First with Cache Fallback
 - **WHEN** the app requests `/api/inspections`
-- **THEN** `sw.js` attempts the network first (updating the cache on success) and falls back to the cached response when offline (**Network-First**)
+- **THEN** `sw.js` attempts the network first (updating the cache on success) and falls back to the cached response stamped with `X-PWA-Source: cache-fallback` when offline (**Network-First**)
+- **AND** requests to `/api/ping` or carrying `X-Connectivity-Probe: 1` bypass Service Worker caching so client reachability checks always test the live network
 
 #### Scenario: Service Worker version upgrade
 - **WHEN** a new `sw.js` version installs while an older version controls the page

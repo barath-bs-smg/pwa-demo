@@ -16,7 +16,7 @@ const {
   setMeta,
 } = self.FleetDeckDB;
 
-const SW_VERSION = 'v5';
+const SW_VERSION = 'v6';
 const SHELL_CACHE = `fleetdeck-shell-${SW_VERSION}`;
 const API_CACHE = `fleetdeck-api-${SW_VERSION}`;
 const SYNC_TAG = 'sync-inspections';
@@ -329,7 +329,15 @@ async function networkFirst(request, cacheName) {
       `[SW ${SW_VERSION}] Network-First OFFLINE -> Cache Fallback: ${new URL(request.url).pathname}`
     );
     const cached = await cache.match(key);
-    if (cached) return cached;
+    if (cached) {
+      const headers = new Headers(cached.headers);
+      headers.set('X-PWA-Source', 'cache-fallback');
+      return new Response(cached.body, {
+        status: cached.status,
+        statusText: cached.statusText,
+        headers,
+      });
+    }
     throw err;
   }
 }
@@ -341,6 +349,11 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Never intercept connectivity probes — let them hit the real network so the UI detects DevTools Offline on reload
+  if (url.pathname === '/api/ping' || request.headers.get('X-Connectivity-Probe') === '1') {
+    return;
+  }
 
   // Serve index.html strictly from the current SW_VERSION's SHELL_CACHE so HTML and app.js never skew across versions
   if (request.mode === 'navigate') {

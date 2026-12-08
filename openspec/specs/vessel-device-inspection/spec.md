@@ -32,7 +32,7 @@ The Node server SHALL listen on port `3000` with zero external npm dependencies,
 
 #### Scenario: Default zero-config startup
 - **WHEN** the user starts the server with `node server.js` (or `npm start`) without certificate files
-- **THEN** the server starts on `http://localhost:3000` serving both static frontend assets and `/api/*` JSON routes
+- **THEN** the server starts on `http://localhost:3000` serving both static frontend assets and `/api/*` JSON routes (including `GET`/`HEAD` `/api/ping` for connectivity checks)
 
 #### Scenario: Local SSL certificate present
 - **WHEN** `certs/cert.pem` and `certs/key.pem` (or `SSL_CERT_FILE` / `SSL_KEY_FILE` env vars) exist
